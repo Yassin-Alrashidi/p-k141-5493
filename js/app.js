@@ -4,7 +4,7 @@
   var T = function (k) { return I18N.t(k); };
   var CFG = window.CRM_CONFIG || {};
   /* build number: bump together with the ?v= refs in index.html and the cache name in sw.js */
-  var BUILD = '134';
+  var BUILD = '135';
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   var ORDER = ['home', 'tasks', 'attend', 'leaves', 'clients', 'materials', 'chat', 'expenses', 'salary', 'assets', 'resign', 'me'];
   /* wheel order: Home sits in the middle, next pages go right, previous pages go left */
@@ -666,8 +666,9 @@ V.attend = function () {
     var known = order.filter(function (k) { return by[k] || PLAT[k]; });
     var h = '<h2>' + L('Platforms', 'المنصات') + '</h2><div class="pick">' + known.map(function (k) {
       var r = by[k], lbl = (PLAT[k] ? PLAT[k].l : r.title);
-      if (r) return '<a class="pk on" href="' + esc(r.url) + '" target="_blank" rel="noopener" title="' + esc(lbl) + '">' + platIcon(k) + '<span>' + esc(lbl) + '</span></a>';
-      return '<button class="pk' + (isAdm() ? '' : ' off') + '"' + (isAdm() ? ' data-plat="' + k + '"' : ' disabled') + '>' + platIcon(k) + '<span>' + esc(lbl) + '</span></button>';
+      var ic = PLAT[k] ? platIcon(k) : '';
+      if (r) return '<a class="pk on" href="' + esc(r.url) + '" target="_blank" rel="noopener" title="' + esc(lbl) + '">' + ic + '<span>' + esc(lbl) + '</span></a>';
+      return '<button class="pk' + (isAdm() ? '' : ' off') + '"' + (isAdm() ? ' data-plat="' + k + '"' : ' disabled') + '>' + ic + '<span>' + esc(lbl) + '</span></button>';
     }).join('') + (isAdm() ? '<button class="pk" data-plat="__new"><b style="font:800 18px Archivo">+</b><span>' + L('Add platform', 'ضيف منصة') + '</span></button>' : '') + '</div>';
     if (isAdm()) h += '<div id="platadd" hidden style="margin-top:10px"><label class="fld"><span>' + L('Platform', 'المنصة') + '</span><input id="plname" placeholder="' + L('e.g. LinkedIn', 'مثال: LinkedIn') + '" maxlength="40"></label><label class="fld"><span>' + L('Link', 'اللينك') + '</span><input id="plurl" dir="ltr" inputmode="url" placeholder="https://..." maxlength="600"></label><button class="btn" id="plsave">' + T('save') + '</button></div>';
     return h;
