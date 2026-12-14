@@ -33,6 +33,11 @@ begin
   if coalesce(p_role, 'employee') not in ('employee','manager') then raise exception 'bad_role'; end if;
   if exists (select 1 from auth.users where lower(email) = em) then raise exception 'account_exists'; end if;
 
+  -- the sign-up gate only lets in addresses on the invite list, so invite first (same as an approved request)
+  if not exists (select 1 from public.invited_emails where lower(email) = em) then
+    insert into public.invited_emails (email) values (em);
+  end if;
+
   insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
                           confirmation_token, recovery_token, email_change, email_change_token_new,
                           raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
