@@ -28,7 +28,7 @@
 
 
   /* ---------- teams, client members, leave calendar ---------- */
-  var TEAMS_LIVE = false, NOTES_LIVE = false;   /* true once the teams table exists; the team list is whatever the admin creates, nothing is pre-made */
+  var TEAMS_LIVE = false, NOTES_LIVE = false, SQL16 = false;   /* true once the teams table exists; the team list is whatever the admin creates, nothing is pre-made */
   var teamIds = function (tid) { return profiles.filter(function (p) { return p.team === tid && !p.disabled_at; }).map(function (p) { return p.id; }); };
   var teamList = function () { return (D.teams || []).slice().sort(function (x, y) { return String(x.created_at || '').localeCompare(String(y.created_at || '')); }); };
   var teamKnown = function (t) { return !!t && teamList().some(function (x) { return x.id === t; }); };
@@ -294,6 +294,7 @@
     names.forEach(function (n, i) { D[n] = res[i]; });
     try { D.teams = await Store.list('teams'); TEAMS_LIVE = true; } catch (e) { D.teams = []; TEAMS_LIVE = false; }
     try { D.staff_notes = await Store.list('staff_notes'); NOTES_LIVE = true; } catch (e) { D.staff_notes = []; NOTES_LIVE = false; }
+    SQL16 = await Store.probeCol('tasks', 'drive_link');
     autoStop();
   }
   function cairoSecs(ms) { try { var p = new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', hour: 'numeric', minute: 'numeric', second: 'numeric', hourCycle: 'h23' }).formatToParts(new Date(ms)), g = function (t) { return Number((p.filter(function (x) { return x.type === t; })[0] || {}).value) || 0; }; return g('hour') * 3600 + g('minute') * 60 + g('second'); } catch (e) { var d = new Date(ms); return d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds(); } }
@@ -363,6 +364,7 @@
       '<label class="fld"><span>' + L('Temporary password', 'باسورد مؤقت') + '</span><input id="ep" dir="ltr" autocomplete="off" minlength="8" placeholder="' + L('At least 8 characters', '٨ حروف على الأقل') + '"></label>' +
       '<button class="btn big" id="eok">' + L('Create the account', 'اعمل الحساب') + '</button>');
     $('#eok').onclick = async function () {
+      if (!SQL16) { toast(L('Adding an employee needs the activation step first.', 'إضافة موظف محتاجة خطوة التفعيل الأول.')); return; }
       var nm = $('#en').value.trim(), em = $('#ee').value.trim(), jt = $('#ej').value.trim(), pw = $('#ep').value;
       if (!nm) return $('#en').focus();
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) return $('#ee').focus();
@@ -680,6 +682,7 @@ V.attend = function () {
     });
     var sv = $('#plsave'); if (!sv) return;
     sv.onclick = function () {
+      if (!SQL16) { toast(L('Platform links need the activation step first.', 'لينكات المنصات محتاجة خطوة التفعيل الأول.')); return; }
       var nm = $('#plname').value.trim(), u = $('#plurl').value.trim();
       if (!nm) return $('#plname').focus();
       if (!goodUrl(u)) return $('#plurl').focus();
@@ -1065,6 +1068,7 @@ V.attend = function () {
       var team = allTeam || oneTeam;
       var drv = f('#fdr').trim();
       var row = { title: f('#ft').trim(), assigned_to: team ? null : fwv, team: team, team_id: oneTeam ? fwv.slice(2) : null, priority: f('#fp'), due_date: f('#fdu') || null, drive_link: drv && goodUrl(drv) ? drv : null, description: f('#fd'), client_id: f('#fcl') || null };
+      if (!SQL16) { delete row.drive_link; delete row.team_id; if (oneTeam) { row.team = false; row.assigned_to = me.id; toast(L('Sending to a team needs the activation step. This one went to you.', 'الإرسال لفريق محتاج خطوة التفعيل. التاسك دي راحتلك إنت.')); } }
       if (t) {
         var moved = row.assigned_to !== t.assigned_to || !!row.team !== !!t.team;
         var okE = await act(async function () { var r = await Store.update('tasks', t.id, row); if (moved) await notify(row.team ? (row.team_id ? teamIds(row.team_id) : allIds()) : [row.assigned_to], 'task_moved', 'tasks', row.title); return r; }, 'saved');
