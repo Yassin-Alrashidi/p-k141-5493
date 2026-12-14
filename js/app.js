@@ -4,7 +4,7 @@
   var T = function (k) { return I18N.t(k); };
   var CFG = window.CRM_CONFIG || {};
   /* build number: bump together with the ?v= refs in index.html and the cache name in sw.js */
-  var BUILD = '133';
+  var BUILD = '134';
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   var ORDER = ['home', 'tasks', 'attend', 'leaves', 'clients', 'materials', 'chat', 'expenses', 'salary', 'assets', 'resign', 'me'];
   /* wheel order: Home sits in the middle, next pages go right, previous pages go left */
@@ -29,6 +29,7 @@
 
   /* ---------- teams, client members, leave calendar ---------- */
   var TEAMS_LIVE = false, NOTES_LIVE = false;   /* true once the teams table exists; the team list is whatever the admin creates, nothing is pre-made */
+  var teamIds = function (tid) { return profiles.filter(function (p) { return p.team === tid && !p.disabled_at; }).map(function (p) { return p.id; }); };
   var teamList = function () { return (D.teams || []).slice().sort(function (x, y) { return String(x.created_at || '').localeCompare(String(y.created_at || '')); }); };
   var teamKnown = function (t) { return !!t && teamList().some(function (x) { return x.id === t; }); };
   var PAL = ['#E11827', '#8A8A92', '#A9A9B0', '#55555C', '#6B6B73', '#7A7A82', '#C4C4CA', '#5C6B7A'];
@@ -321,7 +322,7 @@
   /* ---------- employees hub (admin only): one place to run each person ---------- */
   function staffView() {
     if (!isAdm()) return '';
-    var h = '<h1>' + T('staff') + '</h1><button class="item" data-act="teams"><div class="t">' + L('Teams', 'الفرق') + '</div><div class="m"><span>' + teamList().length + ' ' + L('teams', 'فرق') + '</span></div></button><h2>' + L('People', 'الناس') + '</h2>';
+    var h = '<h1>' + T('staff') + '</h1><button class="item" data-act="teams"><div class="t">' + L('Teams', 'الفرق') + '</div><div class="m"><span>' + teamList().length + ' ' + L('teams', 'فرق') + '</span></div></button><button class="item" data-act="newemp"><div class="t">' + L('Add an employee', 'ضيف موظف') + '</div><div class="m"><span>' + L('Creates the login and the profile', 'بيعمل الحساب والبروفايل') + '</span></div></button><h2>' + L('People', 'الناس') + '</h2>';
     h += profiles.map(function (p) {
       var open = D.tasks.filter(function (t) { return t.assigned_to === p.id && t.status !== 'done'; }).length, late = D.tasks.filter(function (t) { return t.assigned_to === p.id && isLate(t); }).length;
       var sub = [p.job_title, teamKnown(p.team) ? teamLabel(p.team) : ''].filter(Boolean).map(esc).join(' · ');
@@ -350,7 +351,29 @@
       (NOTES_LIVE ? '<h2>' + L('Private note', 'ملاحظة خاصة') + '</h2><p class="sub">' + L('Only the admins see this.', 'الأدمن بس اللي بيشوفها.') + '</p><label class="fld"><textarea id="anote" rows="3" maxlength="2000" placeholder="' + L('Anything worth remembering about ', 'أي حاجة تستاهل تتفتكر عن ') + esc(p.name || '') + '">' + esc(((D.staff_notes || []).filter(function (x) { return x.user_id === uid; })[0] || {}).note || '') + '</textarea></label><button class="btn" id="anotesave" style="margin-top:8px">' + T('save') + '</button>' : '<p class="m" style="color:var(--mut);margin-top:14px">' + L('Private notes need the activation step first.', 'الملاحظات الخاصة محتاجة خطوة التفعيل الأول.') + '</p>'));
     if (NOTES_LIVE) { var nb = $('#anotesave'); if (nb) nb.onclick = function () { noteSave(uid, $('#anote').value); }; }
   }
-    function attAll() {
+    function addEmpSheet() {
+    if (!isAdm()) return;
+    var tl = teamList();
+    openSheet('<h2>' + L('Add an employee', 'ضيف موظف') + '</h2><p class="sub">' + L('The login works immediately with the password you type here. Give it to them once, and they can change it later.', 'الحساب بيشتغل على طول بالباسورد اللي هتكتبه هنا. سلّمهوله مرة، ويقدر يغيّره بعدين.') + '</p>' +
+      '<label class="fld"><span>' + L('Name', 'الاسم') + '</span><input id="en" maxlength="60" autocomplete="off"></label>' +
+      '<label class="fld"><span>' + L('Email', 'الإيميل') + '</span><input id="ee" dir="ltr" inputmode="email" autocomplete="off" placeholder="name@example.com"></label>' +
+      '<label class="fld"><span>' + L('Job title', 'المسمى الوظيفي') + '</span><input id="ej" maxlength="60" autocomplete="off"></label>' +
+      '<div class="two"><label class="fld"><span>' + L('Role', 'الصلاحية') + '</span><select id="er">' + ['employee', 'manager'].map(function (r) { return '<option value="' + r + '">' + T('role.' + r) + '</option>'; }).join('') + '</select></label>' +
+      '<label class="fld"><span>' + T('team.of') + '</span><select id="et"><option value="">' + T('team.none') + '</option>' + tl.map(function (x) { return '<option value="' + x.id + '">' + esc(x.name) + '</option>'; }).join('') + '</select></label></div>' +
+      '<label class="fld"><span>' + L('Temporary password', 'باسورد مؤقت') + '</span><input id="ep" dir="ltr" autocomplete="off" minlength="8" placeholder="' + L('At least 8 characters', '٨ حروف على الأقل') + '"></label>' +
+      '<button class="btn big" id="eok">' + L('Create the account', 'اعمل الحساب') + '</button>');
+    $('#eok').onclick = async function () {
+      var nm = $('#en').value.trim(), em = $('#ee').value.trim(), jt = $('#ej').value.trim(), pw = $('#ep').value;
+      if (!nm) return $('#en').focus();
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) return $('#ee').focus();
+      if (pw.length < 8) return $('#ep').focus();
+      var ok = await act(async function () {
+        await Store.rpc('admin_create_account', { p_email: em, p_password: pw, p_name: nm, p_job_title: jt || null, p_role: $('#er').value, p_team: $('#et').value || null });
+      }, 'saved');
+      if (ok) { closeSheet(); toast(L('Account created. The password: ', 'الحساب اتعمل. الباسورد: ') + pw); }
+    };
+  }
+  function attAll() {
     if (!isAdm()) return;
     var t = attToday();
     if (!t.absent.length) { toast(L('Everyone is already recorded today.', 'كل الناس متسجلة النهاردة.')); return; }
@@ -622,6 +645,48 @@ V.attend = function () {
   var MATICON = { photo: '<rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="9" cy="10.5" r="1.6"/><path d="M4 17l5-4.5 3.5 3L16 12l4.5 4.5"/>', video: '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9.5v5l4.5-2.5z"/>', link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>' };
   function matIcon(k) { return '<svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + MATICON[k] + '</svg>'; }
   function matKindLbl(k) { return k === 'photo' ? L('Photo', 'صورة') : k === 'video' ? L('Video', 'فيديو') : L('Link', 'رابط'); }
+  var PLAT = {
+    tiktok: { l: 'TikTok', p: 'M14 3v9.2a3.6 3.6 0 1 1-3-3.55V6.1a6.1 6.1 0 1 0 5.6 6.08V8.4a6.4 6.4 0 0 0 3.4 1V7a3.7 3.7 0 0 1-3-1.5A4.2 4.2 0 0 1 16 3z' },
+    facebook: { l: 'Facebook', p: 'M14.5 9H17V6h-2.5C12.6 6 11 7.6 11 9.5V11H9v3h2v7h3v-7h2.3l.7-3H14V9.6c0-.4.2-.6.5-.6z' },
+    instagram: { l: 'Instagram', p: 'M7.5 3.5h9A4 4 0 0 1 20.5 7.5v9a4 4 0 0 1-4 4h-9a4 4 0 0 1-4-4v-9a4 4 0 0 1 4-4zm4.5 4.6a3.9 3.9 0 1 0 0 7.8 3.9 3.9 0 0 0 0-7.8zm5-1.1a.9.9 0 1 0 0 1.8.9.9 0 0 0 0-1.8z' }
+  };
+  function socialsOf(cid) { return matsOf(cid).filter(function (m) { return m.kind === 'social'; }); }
+  function platIcon(key) {
+    var d = PLAT[key];
+    if (d) return '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="' + d.p + '"/></svg>';
+    return '<b style="font:800 13px Archivo">' + esc(String(key || '?').slice(0, 2).toUpperCase()) + '</b>';
+  }
+  function platformBlock(c) {
+    var rows = socialsOf(c.id), by = {};
+    rows.forEach(function (r) { by[String(r.title || '').toLowerCase()] = r; });
+    var order = ['tiktok', 'facebook', 'instagram'];
+    rows.forEach(function (r) { var k = String(r.title || '').toLowerCase(); if (order.indexOf(k) < 0) order.push(k); });
+    var known = order.filter(function (k) { return by[k] || PLAT[k]; });
+    var h = '<h2>' + L('Platforms', 'المنصات') + '</h2><div class="pick">' + known.map(function (k) {
+      var r = by[k], lbl = (PLAT[k] ? PLAT[k].l : r.title);
+      if (r) return '<a class="pk on" href="' + esc(r.url) + '" target="_blank" rel="noopener" title="' + esc(lbl) + '">' + platIcon(k) + '<span>' + esc(lbl) + '</span></a>';
+      return '<button class="pk' + (isAdm() ? '' : ' off') + '"' + (isAdm() ? ' data-plat="' + k + '"' : ' disabled') + '>' + platIcon(k) + '<span>' + esc(lbl) + '</span></button>';
+    }).join('') + (isAdm() ? '<button class="pk" data-plat="__new"><b style="font:800 18px Archivo">+</b><span>' + L('Add platform', 'ضيف منصة') + '</span></button>' : '') + '</div>';
+    if (isAdm()) h += '<div id="platadd" hidden style="margin-top:10px"><label class="fld"><span>' + L('Platform', 'المنصة') + '</span><input id="plname" placeholder="' + L('e.g. LinkedIn', 'مثال: LinkedIn') + '" maxlength="40"></label><label class="fld"><span>' + L('Link', 'اللينك') + '</span><input id="plurl" dir="ltr" inputmode="url" placeholder="https://..." maxlength="600"></label><button class="btn" id="plsave">' + T('save') + '</button></div>';
+    return h;
+  }
+  function bindPlatforms(c, cid) {
+    [].slice.call(document.querySelectorAll('#sheetin [data-plat]')).forEach(function (b) {
+      b.onclick = function () {
+        var k = b.dataset.plat;
+        if (k === '__new') { $('#platadd').hidden = false; $('#plname').focus(); return; }
+        $('#platadd').hidden = false; $('#plname').value = (PLAT[k] ? PLAT[k].l : k); $('#plurl').focus();
+      };
+    });
+    var sv = $('#plsave'); if (!sv) return;
+    sv.onclick = function () {
+      var nm = $('#plname').value.trim(), u = $('#plurl').value.trim();
+      if (!nm) return $('#plname').focus();
+      if (!goodUrl(u)) return $('#plurl').focus();
+      var row = socialsOf(cid).filter(function (r) { return String(r.title || '').toLowerCase() === nm.toLowerCase(); })[0];
+      act(function () { return row ? Store.update('client_materials', row.id, { url: u, title: nm }) : Store.insert('client_materials', { client_id: cid, kind: 'social', title: nm.slice(0, 40), url: u }); }).then(function () { var y = $('#sheet').scrollTop; clientDetail(cid); $('#sheet').scrollTop = y; });
+    };
+  }
   function matsOf(cid) { return (D.client_materials || []).filter(function (m) { return m.client_id === cid; }); }
   var SIGN = {}, matView = null;
   function matSrc(m) { return m.path ? (SIGN[m.path] && SIGN[m.path].exp > Date.now() ? SIGN[m.path].url : '') : m.url; }
@@ -978,21 +1043,36 @@ V.attend = function () {
     t = t || null;
     var mgr = isMgr(), pv = null;
     var clSel = '<label class="fld"><span>' + T('f.client') + '</span><select id="fcl"><option value="">' + T('none.client') + '</option>' + D.clients.filter(function (c) { return c.status !== 'closed'; }).map(function (c) { return '<option value="' + c.id + '"' + (c.id === (t ? t.client_id : cid0) ? ' selected' : '') + '>' + esc(c.name) + '</option>'; }).join('') + '</select></label>';
-    var who = mgr ? '<label class="fld"><span>' + T('f.assignee') + '</span><select id="fw"><option value="*"' + (t && t.team ? ' selected' : '') + '>' + T('whole') + '</option>' + profiles.map(function (p) { return '<option value="' + p.id + '"' + ((t ? t.assigned_to : (uid0 || me.id)) === p.id ? ' selected' : '') + '>' + esc(p.name || p.email) + '</option>'; }).join('') + '</select></label>' : '';
-    openSheet('<h2>' + T(t ? 'edit' : 'new.task') + '</h2><label class="fld"><span>' + T('f.title') + '</span><input id="ft" value="' + esc(t ? t.title : '') + '"></label>' + who + clSel + '<div class="two"><label class="fld"><span>' + T('f.prio') + '</span><select id="fp">' + options(['low', 'normal', 'high', 'urgent'], 'pr.', t ? t.priority : 'normal') + '</select></label><label class="fld"><span>' + T('f.due') + '</span><input id="fdu" type="date" dir="ltr" value="' + esc(t && t.due_date ? t.due_date : '') + '"></label></div><label class="fld"><span>' + T('f.desc') + '</span><textarea id="fd">' + esc(t ? (t.description || '') : '') + '</textarea></label>' + (t ? '' : voiceBox('vb1')) + '<button class="btn big" id="ok">' + T(t ? 'save' : 'send') + '</button>');
+    var tl = teamList();
+    var who = mgr ? '<label class="fld"><span>' + T('f.assignee') + '</span><select id="fw">' +
+      '<option value="*"' + (t && t.team && !t.team_id ? ' selected' : '') + '>' + T('whole') + '</option>' +
+      (tl.length ? '<optgroup label="' + L('A team', 'فريق معيّن') + '">' + tl.map(function (x) { return '<option value="t:' + x.id + '"' + (t && t.team_id === x.id ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('') + '</optgroup>' : '') +
+      '<optgroup label="' + L('One person', 'شخص واحد') + '">' + profiles.map(function (p) { return '<option value="' + p.id + '"' + ((t ? t.assigned_to : (uid0 || me.id)) === p.id ? ' selected' : '') + '>' + esc(p.name || p.email) + '</option>'; }).join('') + '</optgroup>' +
+      '</select></label>' : '';
+    openSheet('<h2>' + T(t ? 'edit' : 'new.task') + '</h2><label class="fld"><span>' + T('f.title') + '</span><input id="ft" value="' + esc(t ? t.title : '') + '"></label>' + who + clSel + '<div class="two"><label class="fld"><span>' + T('f.prio') + '</span><select id="fp">' + options(['low', 'normal', 'high', 'urgent'], 'pr.', t ? t.priority : 'normal') + '</select></label><label class="fld"><span>' + T('f.due') + '</span><div class="chips" id="fdays" style="margin-bottom:8px">' + [['1', L('Tomorrow', 'بكرة')], ['3', L('3 days', '٣ أيام')], ['7', L('A week', 'أسبوع')], ['14', L('Two weeks', 'أسبوعين')]].map(function (d) { return '<button type="button" data-day="' + d[0] + '">' + d[1] + '</button>'; }).join('') + '</div><input id="fdu" type="date" dir="ltr" value="' + esc(t && t.due_date ? t.due_date : '') + '"></label></div><label class="fld"><span>' + T('f.desc') + '</span><textarea id="fd">' + esc(t ? (t.description || '') : '') + '</textarea></label>' + '<label class="fld"><span>' + L('Drive link', 'لينك الدرايف') + '</span><input id="fdr" dir="ltr" inputmode="url" autocomplete="off" placeholder="https://drive.google.com/..." value="' + esc(t && t.drive_link ? t.drive_link : '') + '"></label>' + (t ? '' : voiceBox('vb1')) + '<button class="btn big" id="ok">' + T(t ? 'save' : 'send') + '</button>');
     if (!t) bindVoice('vb1', function (r) { pv = r; });
+    [].slice.call(document.querySelectorAll('#fdays [data-day]')).forEach(function (b) {
+      b.onclick = function () {
+        var d = new Date(Date.now() + (+b.dataset.day) * 864e5);
+        $('#fdu').value = d.toISOString().slice(0, 10);
+        [].slice.call(document.querySelectorAll('#fdays [data-day]')).forEach(function (x) { x.classList.toggle('on', x === b); });
+      };
+    });
     $('#ok').onclick = async function () {
       if (!f('#ft').trim()) return $('#ft').focus();
-      var team = mgr && f('#fw') === '*';
-      var row = { title: f('#ft').trim(), assigned_to: team ? null : (mgr ? f('#fw') : me.id), team: team, priority: f('#fp'), due_date: f('#fdu') || null, description: f('#fd'), client_id: f('#fcl') || null };
+      var fwv = mgr ? f('#fw') : me.id;
+      var allTeam = fwv === '*', oneTeam = fwv.indexOf('t:') === 0;
+      var team = allTeam || oneTeam;
+      var drv = f('#fdr').trim();
+      var row = { title: f('#ft').trim(), assigned_to: team ? null : fwv, team: team, team_id: oneTeam ? fwv.slice(2) : null, priority: f('#fp'), due_date: f('#fdu') || null, drive_link: drv && goodUrl(drv) ? drv : null, description: f('#fd'), client_id: f('#fcl') || null };
       if (t) {
         var moved = row.assigned_to !== t.assigned_to || !!row.team !== !!t.team;
-        var okE = await act(async function () { var r = await Store.update('tasks', t.id, row); if (moved) await notify(row.team ? allIds() : [row.assigned_to], 'task_moved', 'tasks', row.title); return r; }, 'saved');
+        var okE = await act(async function () { var r = await Store.update('tasks', t.id, row); if (moved) await notify(row.team ? (row.team_id ? teamIds(row.team_id) : allIds()) : [row.assigned_to], 'task_moved', 'tasks', row.title); return r; }, 'saved');
         if (okE) { closeSheet(); taskDetail(t.id); }
         return;
       }
       row.status = 'todo';
-      var ok = await act(async function () { var r = await Store.insert('tasks', row); if (pv) await Store.insert('voice_notes', { task_id: r.id, audio: pv.data, secs: pv.secs }); await notify(team ? allIds() : [row.assigned_to], team ? 'task_team' : 'task_assigned', 'tasks', row.title); return r; }, 'sent');
+      var ok = await act(async function () { var r = await Store.insert('tasks', row); if (pv) await Store.insert('voice_notes', { task_id: r.id, audio: pv.data, secs: pv.secs }); await notify(team ? (row.team_id ? teamIds(row.team_id) : allIds()) : [row.assigned_to], team ? 'task_team' : 'task_assigned', 'tasks', row.title); return r; }, 'sent');
       if (ok) { closeSheet(); if (uid0) staffSheet(uid0); else goto(ORDER.indexOf('tasks')); }
     };
   }
@@ -1125,7 +1205,7 @@ V.attend = function () {
     var canSt = isMgr() || t.assigned_to === me.id || t.created_by === me.id;
     var members = profiles.filter(function (p) { return p.id !== t.created_by; });
     var team = t.team ? '<div class="ack">' + members.map(function (p) { return '<span class="' + (acked(t, p.id) ? 'y' : '') + '">' + (acked(t, p.id) ? '✓ ' : '') + esc(p.name || p.email) + '</span>'; }).join('') + '</div>' + (t.created_by !== me.id && !acked(t, me.id) ? '<button class="btn ok" id="ack" style="width:100%;margin-bottom:10px">' + T('ack.mine') + '</button>' : '') : '';
-    openSheet('<h2>' + esc(t.title) + '</h2><div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">' + (t.client_id ? '<button class="pill" data-client="' + t.client_id + '">' + esc(clientName(t.client_id)) + '</button>' : '') + pill(t.status, T('st.' + t.status)) + pill(t.priority, T('pr.' + t.priority)) + (isLate(t) ? pill('urgent', T('overdue')) : '') + '</div><p style="color:var(--ash)">' + T('from.admin') + ': ' + esc(nameOf(t.created_by)) + ' · ' + (t.team ? T('whole') : t.assigned_to ? T('to') + ': ' + esc(nameOf(t.assigned_to)) : '') + (t.due_date ? ' · ' + I18N.date(t.due_date) : '') + '</p><p>' + esc(t.description) + '</p>' + team + checklistBlock(t, canSt) + linksBlock(t, canSt) +
+    openSheet('<h2>' + esc(t.title) + '</h2><div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">' + (t.client_id ? '<button class="pill" data-client="' + t.client_id + '">' + esc(clientName(t.client_id)) + '</button>' : '') + (t.team ? '<span class="pill">' + (t.team_id ? esc(teamLabel(t.team_id)) : T('whole')) + '</span>' : '') + (t.drive_link ? '<a class="pill" href="' + esc(t.drive_link) + '" target="_blank" rel="noopener">Drive ↗</a>' : '') + pill(t.status, T('st.' + t.status)) + pill(t.priority, T('pr.' + t.priority)) + (isLate(t) ? pill('urgent', T('overdue')) : '') + '</div><p style="color:var(--ash)">' + T('from.admin') + ': ' + esc(nameOf(t.created_by)) + ' · ' + (t.team ? T('whole') : t.assigned_to ? T('to') + ': ' + esc(nameOf(t.assigned_to)) : '') + (t.due_date ? ' · ' + I18N.date(t.due_date) : '') + '</p><p>' + esc(t.description) + '</p>' + team + checklistBlock(t, canSt) + linksBlock(t, canSt) +
       '<div id="vlist"></div>' + voiceBox('vb2') +
       (canSt ? '<label class="fld"><span>' + T('f.status') + '</span><select id="fs">' + options(['todo', 'in_progress', 'done'], 'st.', t.status) + '</select></label>' : '') +
       (canSt ? timeBlock(t) : '') +
@@ -1204,11 +1284,12 @@ V.attend = function () {
     var c = D.clients.filter(function (x) { return x.id === id; })[0]; if (!c) return;
     var ph = (c.phone || '').replace(/[^\d+]/g, ''), wa = ph.replace(/^\+/, '');
     openSheet('<h2>' + esc(c.name) + '</h2><div style="margin-bottom:8px">' + pill(c.status, T('cs.' + c.status)) + '</div>' + (c.contact ? '<p>' + esc(c.contact) + '</p>' : '') + (c.email ? '<p dir="ltr" style="text-align:start">' + esc(c.email) + '</p>' : '') + (c.notes ? '<p style="color:var(--ash)">' + esc(c.notes) + '</p>' : '') +
-      '<div class="acts">' + (ph ? '<a class="btn" href="tel:' + esc(ph) + '">' + T('f.phone') + '</a><a class="btn" target="_blank" rel="noopener" href="https://wa.me/' + esc(wa) + '">WhatsApp</a>' : '') + (isMgr() ? '<button class="btn" id="ed">' + T('edit') + '</button>' : '') + '</div>' +
+      '<div class="acts">' + (ph ? '<a class="btn" href="tel:' + esc(ph) + '">' + T('f.phone') + '</a><a class="btn" target="_blank" rel="noopener" href="https://wa.me/' + esc(wa) + '">WhatsApp</a>' : '') + (isMgr() ? '<button class="btn" id="ed">' + T('edit') + '</button>' : '') + '</div>' + platformBlock(c) +
       teamBlock(c) + scopeBlock(c) + contentBlock(c) + meetBlock(c) + clientTimeBlock(c) + payBlock(c) + linksBlock(c, isMgr() || c.created_by === me.id, true) + notesBlock(c) + '<button class="btn big" id="cwrep" style="margin-top:16px">' + L('Weekly report', 'تقرير الأسبوع') + '</button>' +
       '<h2>' + T('cl.members') + '</h2>' + (function () { var ms = membersOf(id); return (ms.length ? '<div class="avl">' + ms.map(function (p) { return '<button class="pk on" data-prof="' + p.id + '">' + avatar(p) + '<span>' + esc(p.name || p.email) + '<small>' + teamLabel(p.team) + '</small></span></button>'; }).join('') + '</div>' : '<div class="calnone">' + T('cl.nomem') + '</div>') + (isMgr() ? '<button class="btn" data-cmopen="' + id + '" style="margin-top:10px">' + T('cl.manage') + '</button>' : ''); })() +
       '<h2>' + T('cl.tasks') + '</h2>' + (function () { var ts = D.tasks.filter(function (t) { return t.client_id === id; }); return (ts.length ? ts.map(function (t) { return '<button class="item" data-task="' + t.id + '"><div class="t">' + esc(t.title) + '</div><div class="m">' + pill(t.status, T('st.' + t.status)) + '<span>' + esc(t.team ? T('whole') : nameOf(t.assigned_to)) + '</span>' + (t.due_date ? '<span>' + I18N.date(t.due_date) + '</span>' : '') + '</div></button>'; }).join('') : '<div class="calnone">' + T('cl.notask') + '</div>') + (isMgr() ? '<button class="btn" data-newtask="' + id + '" style="margin-top:10px">' + T('cl.addtask') + '</button>' : ''); })());
     if ($('#ed')) $('#ed').onclick = function () { clientForm(c); };
+    bindPlatforms(c, id);
     bindTaskExtras(c, id, isMgr() || c.created_by === me.id, function (keep) { var y = $('#sheet').scrollTop; clientDetail(id); if (keep) $('#sheet').scrollTop = y; }, 'clients');
     if ($('#cwrep')) $('#cwrep').onclick = function () { clientWeekly(c); };
     bindMeet(c, function (keep) { var y = $('#sheet').scrollTop; clientDetail(id); if (keep) $('#sheet').scrollTop = y; });
@@ -1317,6 +1398,7 @@ V.attend = function () {
     else if (d.act === 'gsearch') searchSheet();
     else if (d.act === 'attday') attDaySheet();
     else if (d.act === 'attall') attAll();
+    else if (d.act === 'newemp') addEmpSheet();
     else if (d.act === 'accreq') accSheet();
     else if (d.act === 'chsend') chatSend();
     else if (d.act === 'chback') goto(ORDER.indexOf('home'));

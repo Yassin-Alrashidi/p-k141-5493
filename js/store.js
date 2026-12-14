@@ -225,6 +225,7 @@
     update: async function (t, id, patch) { var j = await api('/rest/v1/' + t + '?id=eq.' + id, { method: 'PATCH', body: patch, headers: { Prefer: 'return=representation' } }); return j[0]; },
     remove: async function (t, id) { var j = await api('/rest/v1/' + t + '?id=eq.' + id, { method: 'DELETE', headers: { Prefer: 'return=representation' } }); if (Array.isArray(j) && !j.length) { var e = new Error('nodelete'); e.status = 403; throw e; } },
     markAllPresent: async function (ids, at) { return api('/rest/v1/rpc/mark_all_present', { method: 'POST', body: { p_ids: ids, p_at: at } }); },
+    rpc: async function (fn, body) { return api('/rest/v1/rpc/' + fn, { method: 'POST', body: body || {} }); },
     clearPage: async function (kind) { return api('/rest/v1/rpc/clear_page', { method: 'POST', body: { p_page: kind } }); },
     clearAvailable: async function () { try { await api('/rest/v1/rpc/clear_page', { method: 'POST', body: { p_page: 'probe' } }); return true; } catch (e) { return e.status !== 404; } },
     saveRequired: async function (day, time, uid) {
@@ -342,6 +343,16 @@
       return demo.t(t).filter(function (r) { return r[col] === val; });
     },
     clearAvailable: async function () { return live ? remote.clearAvailable() : true; },
+    rpc: async function (fn, body) {
+      if (live) return remote.rpc(fn, body);
+      if (fn === 'admin_create_account') {
+        var us = demo.users();
+        if (us.some(function (u) { return String(u.email).toLowerCase() === String(body.p_email).toLowerCase(); })) throw new Error('account_exists');
+        var nu = { id: uid(), email: body.p_email, name: body.p_name, role: body.p_role || 'employee', job_title: body.p_job_title || '', team: body.p_team || '', created_at: now() };
+        us.push(nu); demo.saveUsers(us); return nu.id;
+      }
+      return null;
+    },
     markAllPresent: async function (ids, at) {
       if (live) return remote.markAllPresent(ids, at);
       var n = 0, rows = demo.t('attendance');
