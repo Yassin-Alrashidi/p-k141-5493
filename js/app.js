@@ -4,11 +4,11 @@
   var T = function (k) { return I18N.t(k); };
   var CFG = window.CRM_CONFIG || {};
   /* build number: bump together with the ?v= refs in index.html and the cache name in sw.js */
-  var BUILD = '135';
+  var BUILD = '136';
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
-  var ORDER = ['home', 'tasks', 'attend', 'leaves', 'clients', 'materials', 'chat', 'expenses', 'salary', 'assets', 'resign', 'me'];
+  var ORDER = ['home', 'tasks', 'attend', 'leaves', 'clients', 'materials', 'inbox', 'chat', 'expenses', 'salary', 'assets', 'resign', 'me'];
   /* wheel order: Home sits in the middle, next pages go right, previous pages go left */
-  var DIALORD = ['salary', 'expenses', 'assets', 'resign', 'me', 'home', 'tasks', 'attend', 'leaves', 'clients', 'materials'];
+  var DIALORD = ['inbox', 'salary', 'expenses', 'assets', 'resign', 'me', 'home', 'tasks', 'attend', 'leaves', 'clients', 'materials'];
   function dset(i) { if (dial && i >= 0) dial.set(i); }
   function DI(oi) { return DIALORD.indexOf(ORDER[oi]); }
   var me = null, profiles = [], D = { chat_messages: [], tasks: [], task_comments: [], attendance: [], notifications: [], decisions: [], task_ack: [], stars: [], broadcasts: [], leaves: [], resignations: [], clients: [], retainers: [], expenses: [], assets: [], client_members: [], attendance_required: [] };
@@ -18,6 +18,8 @@
 
   /* ---------- helpers ---------- */
   function toast(m) { var t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(function () { t.classList.remove('on'); }, 2200); }
+  /* للموديولات المستقلة (زي الصندوق) عشان تعرض رسالة بنفس شكل التطبيق */
+  window.CRM_SAY = function (m) { toast(m); };
   function pill(cls, txt) { return '<span class="pill ' + esc(cls) + '">' + esc(txt) + '</span>'; }
   function daysBetween(a, b) { return Math.round((new Date(b + 'T12:00:00') - new Date(a + 'T12:00:00')) / 864e5) + 1; }
   function applyText(root) { [].forEach.call((root || document).querySelectorAll('[data-t]'), function (n) { n.textContent = T(n.getAttribute('data-t')); }); }
@@ -28,7 +30,7 @@
 
 
   /* ---------- teams, client members, leave calendar ---------- */
-  var TEAMS_LIVE = false, NOTES_LIVE = false, SQL16 = false;   /* true once the teams table exists; the team list is whatever the admin creates, nothing is pre-made */
+  var TEAMS_LIVE = false, NOTES_LIVE = false, SQL16 = false, SQL17 = false;   /* true once the teams table exists; the team list is whatever the admin creates, nothing is pre-made */
   var teamIds = function (tid) { return profiles.filter(function (p) { return p.team === tid && !p.disabled_at; }).map(function (p) { return p.id; }); };
   var teamList = function () { return (D.teams || []).slice().sort(function (x, y) { return String(x.created_at || '').localeCompare(String(y.created_at || '')); }); };
   var teamKnown = function (t) { return !!t && teamList().some(function (x) { return x.id === t; }); };
@@ -295,6 +297,7 @@
     try { D.teams = await Store.list('teams'); TEAMS_LIVE = true; } catch (e) { D.teams = []; TEAMS_LIVE = false; }
     try { D.staff_notes = await Store.list('staff_notes'); NOTES_LIVE = true; } catch (e) { D.staff_notes = []; NOTES_LIVE = false; }
     SQL16 = await Store.probeCol('tasks', 'drive_link');
+    SQL17 = await Store.probeCol('tasks', 'estimate_value');
     autoStop();
   }
   function cairoSecs(ms) { try { var p = new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', hour: 'numeric', minute: 'numeric', second: 'numeric', hourCycle: 'h23' }).formatToParts(new Date(ms)), g = function (t) { return Number((p.filter(function (x) { return x.type === t; })[0] || {}).value) || 0; }; return g('hour') * 3600 + g('minute') * 60 + g('second'); } catch (e) { var d = new Date(ms); return d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds(); } }
@@ -469,9 +472,11 @@ function teamsSheet() {
   var EMPTY = function () { return '<div class="empty e-' + (ORDER[cur] || 'home') + '"><svg class="emptyeye" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="15" fill="none" stroke="currentColor" stroke-width="2.6"/><circle cx="24" cy="24" r="6" fill="none" stroke="currentColor" stroke-width="1.4" opacity=".55"/></svg><div>' + EMPTYTXT() + '</div></div>'; };
   function openLbl(n) { return I18N.lang === 'ar' ? (n ? 'Tasks مفتوحة: ' + n : 'مفيش Tasks مفتوحة') : (n === 0 ? 'No open tasks' : n + (n === 1 ? ' open task' : ' open tasks')); }
   function EMPTYTXT() { var m = { home: ['All quiet. Nothing needs you.', 'هادي. مفيش حاجة محتاجاك.'], tasks: [(isMgr() ? 'No tasks here. Tap + to add one.' : 'No tasks here.'), 'مفيش مهام هنا.'], attend: ['No check-ins yet.', 'مفيش حضور متسجل لسه.'], leaves: ['No leave requests.', 'مفيش طلبات إجازة.'], clients: [(isMgr() ? 'No clients yet. Tap + to add one.' : 'No clients yet.'), 'مفيش عملاء لسه.'], expenses: ['No expenses yet.', 'مفيش مصروفات لسه.'], assets: ['No files yet. Tap New asset to add a link.', 'مفيش ملفات لسه. دوس ملف جديد وضيف لينك.'], resign: ['No resignations.', 'مفيش استقالات.'], materials: ['No clients yet. Admins add clients and their files here.', 'مفيش عملاء لسه. الأدمن بيضيف العملاء وملفاتهم هنا.'], me: ['Nothing here.', 'مفيش حاجة هنا.'] }[ORDER[cur] || 'home']; return m ? L(m[0], m[1]) : T('none'); }
-  var ENNAME = { staff: 'EMPLOYEES', expenses: 'EXPENSES', salary: 'SALARY', assets: 'ASSETS', home: 'DASHBOARD', tasks: 'TASKS', attend: 'ATTENDANCE', leaves: 'LEAVES', clients: 'CLIENTS', materials: 'MATERIALS', chat: 'CHAT', resign: 'RESIGNATIONS', me: 'PROFILE' };
+  var ENNAME = { inbox: 'INBOX', staff: 'EMPLOYEES', expenses: 'EXPENSES', salary: 'SALARY', assets: 'ASSETS', home: 'DASHBOARD', tasks: 'TASKS', attend: 'ATTENDANCE', leaves: 'LEAVES', clients: 'CLIENTS', materials: 'MATERIALS', chat: 'CHAT', resign: 'RESIGNATIONS', me: 'PROFILE' };
   var V = {};
   V.staff = staffView;
+  /* قسم «الصندوق»: موديول مستقل بيرسم جوه العنصر ده (js/inbox.core.js + js/inbox.ui.js) */
+  V.inbox = function () { return '<div id="ibxhost" class="ibx-host"></div>'; };
   V.home = function () {
     var myOpen = D.tasks.filter(function (t) { return (t.assigned_to === me.id || (t.team && t.created_by !== me.id && !acked(t, me.id))) && t.status !== 'done'; }).length;
     var pend = D.leaves.filter(function (l) { return l.status === 'pending' && (isMgr() || l.user_id === me.id); }).length;
@@ -936,6 +941,7 @@ V.attend = function () {
       } else old.remove();
     } else if (dir === 'open' && p.animate) p.animate([{ transform: 'scale(.94)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 380, easing: 'cubic-bezier(.2,.9,.3,1)' });
     try { document.dispatchEvent(new CustomEvent('crm:render')); } catch (e) {}
+    try { if (window.ShadowsInboxAutoMount) window.ShadowsInboxAutoMount(); } catch (e) {}
   }
   /* live drag: the page under the lens leans with the finger while the wheel turns */
   function dragFollow(f) {
@@ -1048,7 +1054,7 @@ V.attend = function () {
     var mgr = isMgr(), pv = null;
     var clSel = '<label class="fld"><span>' + T('f.client') + '</span><select id="fcl"><option value="">' + T('none.client') + '</option>' + D.clients.filter(function (c) { return c.status !== 'closed'; }).map(function (c) { return '<option value="' + c.id + '"' + (c.id === (t ? t.client_id : cid0) ? ' selected' : '') + '>' + esc(c.name) + '</option>'; }).join('') + '</select></label>';
     var tl = teamList();
-    var who = mgr ? '<label class="fld"><span>' + T('f.assignee') + '</span><select id="fw">' +
+    var who = mgr ? '<label class="fld"><span>' + L('Estimate', 'التقدير') + '</span><div class="row" style="gap:8px"><input id="fest" type="number" min="0" step="0.5" dir="ltr" inputmode="decimal" style="flex:1" value="' + esc(t && t.estimate_value != null ? t.estimate_value : '') + '"><select id="festu" style="flex:0 0 112px"><option value="days"' + (t && t.estimate_unit === 'hours' ? '' : ' selected') + '>' + L('Days', 'أيام') + '</option><option value="hours"' + (t && t.estimate_unit === 'hours' ? ' selected' : '') + '>' + L('Hours', 'ساعات') + '</option></select></div></label><label class="fld"><span>' + L('Delivery time', 'وقت التسليم') + '</span><input id="fdut" type="time" dir="ltr" value="' + esc(t && t.due_time ? String(t.due_time).slice(0, 5) : '') + '"></label>' + (SQL17 ? '' : '<p class="hint" style="font-size:12px">' + L('Estimate and delivery time switch on after the database step (sql/round17.sql).', 'التقدير ووقت التسليم بيتفعّلوا بعد خطوة الداتابيز (sql/round17.sql).') + '</p>') + '<label class="fld"><span>' + T('f.assignee') + '</span><select id="fw">' +
       '<option value="*"' + (t && t.team && !t.team_id ? ' selected' : '') + '>' + T('whole') + '</option>' +
       (tl.length ? '<optgroup label="' + L('A team', 'فريق معيّن') + '">' + tl.map(function (x) { return '<option value="t:' + x.id + '"' + (t && t.team_id === x.id ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('') + '</optgroup>' : '') +
       '<optgroup label="' + L('One person', 'شخص واحد') + '">' + profiles.map(function (p) { return '<option value="' + p.id + '"' + ((t ? t.assigned_to : (uid0 || me.id)) === p.id ? ' selected' : '') + '>' + esc(p.name || p.email) + '</option>'; }).join('') + '</optgroup>' +
@@ -1069,6 +1075,7 @@ V.attend = function () {
       var team = allTeam || oneTeam;
       var drv = f('#fdr').trim();
       var row = { title: f('#ft').trim(), assigned_to: team ? null : fwv, team: team, team_id: oneTeam ? fwv.slice(2) : null, priority: f('#fp'), due_date: f('#fdu') || null, drive_link: drv && goodUrl(drv) ? drv : null, description: f('#fd'), client_id: f('#fcl') || null };
+      if (SQL17) { var eIv = f('#fest'), eIu = f('#festu'), eIt = f('#fdut'); row.estimate_value = eIv && eIv.trim() ? Number(eIv) : null; row.estimate_unit = eIu && eIu.value === 'hours' ? 'hours' : 'days'; row.due_time = eIt && eIt.value ? eIt.value + ':00' : null; }
       if (!SQL16) { delete row.drive_link; delete row.team_id; if (oneTeam) { row.team = false; row.assigned_to = me.id; toast(L('Sending to a team needs the activation step. This one went to you.', 'الإرسال لفريق محتاج خطوة التفعيل. التاسك دي راحتلك إنت.')); } }
       if (t) {
         var moved = row.assigned_to !== t.assigned_to || !!row.team !== !!t.team;
@@ -1210,7 +1217,7 @@ V.attend = function () {
     var canSt = isMgr() || t.assigned_to === me.id || t.created_by === me.id;
     var members = profiles.filter(function (p) { return p.id !== t.created_by; });
     var team = t.team ? '<div class="ack">' + members.map(function (p) { return '<span class="' + (acked(t, p.id) ? 'y' : '') + '">' + (acked(t, p.id) ? '✓ ' : '') + esc(p.name || p.email) + '</span>'; }).join('') + '</div>' + (t.created_by !== me.id && !acked(t, me.id) ? '<button class="btn ok" id="ack" style="width:100%;margin-bottom:10px">' + T('ack.mine') + '</button>' : '') : '';
-    openSheet('<h2>' + esc(t.title) + '</h2><div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">' + (t.client_id ? '<button class="pill" data-client="' + t.client_id + '">' + esc(clientName(t.client_id)) + '</button>' : '') + (t.team ? '<span class="pill">' + (t.team_id ? esc(teamLabel(t.team_id)) : T('whole')) + '</span>' : '') + (t.drive_link ? '<a class="pill" href="' + esc(t.drive_link) + '" target="_blank" rel="noopener">Drive ↗</a>' : '') + pill(t.status, T('st.' + t.status)) + pill(t.priority, T('pr.' + t.priority)) + (isLate(t) ? pill('urgent', T('overdue')) : '') + '</div><p style="color:var(--ash)">' + T('from.admin') + ': ' + esc(nameOf(t.created_by)) + ' · ' + (t.team ? T('whole') : t.assigned_to ? T('to') + ': ' + esc(nameOf(t.assigned_to)) : '') + (t.due_date ? ' · ' + I18N.date(t.due_date) : '') + '</p><p>' + esc(t.description) + '</p>' + team + checklistBlock(t, canSt) + linksBlock(t, canSt) +
+    openSheet('<h2>' + esc(t.title) + '</h2><div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">' + (t.client_id ? '<button class="pill" data-client="' + t.client_id + '">' + esc(clientName(t.client_id)) + '</button>' : '') + (t.team ? '<span class="pill">' + (t.team_id ? esc(teamLabel(t.team_id)) : T('whole')) + '</span>' : '') + (t.drive_link ? '<a class="pill" href="' + esc(t.drive_link) + '" target="_blank" rel="noopener">Drive ↗</a>' : '') + (t.estimate_value != null ? '<span class="pill">' + esc(String(t.estimate_value)) + ' ' + (t.estimate_unit === 'hours' ? L('h', 'ساعة') : L('d', 'يوم')) + '</span>' : '') + (t.due_time ? '<span class="pill" dir="ltr">' + esc(String(t.due_time).slice(0, 5)) + '</span>' : '') + pill(t.status, T('st.' + t.status)) + pill(t.priority, T('pr.' + t.priority)) + (isLate(t) ? pill('urgent', T('overdue')) : '') + '</div><p style="color:var(--ash)">' + T('from.admin') + ': ' + esc(nameOf(t.created_by)) + ' · ' + (t.team ? T('whole') : t.assigned_to ? T('to') + ': ' + esc(nameOf(t.assigned_to)) : '') + (t.due_date ? ' · ' + I18N.date(t.due_date) : '') + '</p><p>' + esc(t.description) + '</p>' + team + checklistBlock(t, canSt) + linksBlock(t, canSt) +
       '<div id="vlist"></div>' + voiceBox('vb2') +
       (canSt ? '<label class="fld"><span>' + T('f.status') + '</span><select id="fs">' + options(['todo', 'in_progress', 'done'], 'st.', t.status) + '</select></label>' : '') +
       (canSt ? timeBlock(t) : '') +
