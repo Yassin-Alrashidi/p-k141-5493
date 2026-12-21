@@ -4,7 +4,7 @@
   var T = function (k) { return I18N.t(k); };
   var CFG = window.CRM_CONFIG || {};
   /* build number: bump together with the ?v= refs in index.html and the cache name in sw.js */
-  var BUILD = '135';
+  var BUILD = '136';
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   var ORDER = ['home', 'tasks', 'attend', 'leaves', 'clients', 'materials', 'chat', 'expenses', 'salary', 'assets', 'resign', 'me'];
   /* wheel order: Home sits in the middle, next pages go right, previous pages go left */
@@ -896,7 +896,7 @@ V.attend = function () {
       $('#ok').disabled = true;
       try { await Store.changePassword(c, n); closeSheet(); toast(L('Password changed.', 'كلمة السر اتغيّرت.')); }
       catch (x) { var m = String(x && x.message || x), lk = /^locked:(\d+)/.exec(m); $('#ok').disabled = false;
-        er.textContent = lk ? T('auth.locked').replace('{m}', lk[1]) : /^bad/.test(m) ? L('The current password is wrong.', 'كلمة السر الحالية غلط.') : /same|different/i.test(m) ? L('Pick a password different from the current one.', 'اختار كلمة سر غير الحالية.') : /weak|short|least/i.test(m) ? L('That password is too weak. Try a longer one.', 'كلمة السر ضعيفة. جرّب أطول.') : T('auth.err'); }
+        er.textContent = lk ? lockMsg(lk[1]) : /^bad/.test(m) ? L('The current password is wrong.', 'كلمة السر الحالية غلط.') : /same|different/i.test(m) ? L('Pick a password different from the current one.', 'اختار كلمة سر غير الحالية.') : /weak|short|least/i.test(m) ? L('That password is too weak. Try a longer one.', 'كلمة السر ضعيفة. جرّب أطول.') : T('auth.err'); }
     };
   }
   V.me = function () {
@@ -1456,6 +1456,8 @@ V.attend = function () {
 
   window.addEventListener('shadows-push-token', function () { syncPushToken(false); });
 
+  /* the wait in the lockout message: "2 minutes" reads wrong in Arabic, so the number carries its own word */
+  function lockMsg(m) { m = Math.max(1, Math.round(+m) || 1); var w = I18N.lang === 'ar' ? (m === 1 ? 'دقيقة' : m === 2 ? 'دقيقتين' : m + ' دقايق') : (m === 1 ? '1 minute' : m + ' minutes'); return T('auth.locked').replace('{m}', w); }
   /* ---------- auth ---------- */
   $('#authgo').textContent = T('auth.go.in');
   $('#authform').onsubmit = async function (e) {
@@ -1463,7 +1465,7 @@ V.attend = function () {
     if (!em || !pw) { err.textContent = T('auth.fill'); return; }
     try { me = await Store.signIn({ email: em, password: pw }); if (!me) { err.textContent = T('auth.confirm'); return; } try { localStorage.setItem('crm.entered', '1'); } catch (e0) {} enter(); }
     catch (x) { var m = String(x && x.message || x), lk = /^locked:(\d+)/.exec(m);
-      if (lk) err.textContent = T('auth.locked').replace('{m}', lk[1]);
+      if (lk) err.textContent = lockMsg(lk[1]);
       else if (/^bad:(\d+)/.test(m)) { err.textContent = T('auth.bad') + ' ' + T('auth.left').replace('{n}', /^bad:(\d+)/.exec(m)[1]); try { var rst = await Store.accountRequestStatus(em); if (rst === 'pending') err.textContent = T('auth.pending'); else if (rst === 'rejected') err.textContent = T('auth.rejected'); } catch (e2) {} }
       else err.textContent = /banned/i.test(m) ? T('auth.banned') : /bad|invalid/i.test(m) ? T('auth.bad') : /confirm/i.test(m) ? T('auth.confirm') : /invit|database error/i.test(m) ? T('auth.notinvited') : T('auth.err'); }
   };

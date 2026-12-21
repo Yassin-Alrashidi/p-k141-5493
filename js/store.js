@@ -18,8 +18,8 @@
 
   /* ---------------- DEMO engine ---------------- */
   function SL(en, ar) { try { return localStorage.getItem('crm.lang') === 'ar' ? ar : en; } catch (e) { return en; } }
-  /* sign-in lockout: 5 wrong passwords on one account locks it for 15 minutes */
-  var MAX_TRIES = 5, LOCK_MIN = 15;
+  /* sign-in lockout: 5 wrong passwords on one account locks it for 2 minutes */
+  var MAX_TRIES = 5, LOCK_MIN = 2;
   function lockGet(em) { return (jget('crm.locks', {}))[em] || { n: 0, until: 0 }; }
   function lockPut(em, v) { var all = jget('crm.locks', {}); if (v) all[em] = v; else delete all[em]; jset('crm.locks', all); }
   function lockLeft(L) { return L.until > Date.now() ? Math.ceil((L.until - Date.now()) / 60000) : 0; }
