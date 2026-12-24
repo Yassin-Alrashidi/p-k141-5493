@@ -469,3 +469,6 @@ button.prow:active{background:var(--soft)}
 #sheetin{box-sizing:border-box}
 #sheetin>*{box-sizing:border-box;max-width:100%}
 #sheet{overflow-x:hidden}
+
+/* v140: the floor pill in the points list was clipping its Arabic text */
+.prow .pill{white-space:nowrap;letter-spacing:0;overflow:visible;flex:0 0 auto;padding:3px 11px}
