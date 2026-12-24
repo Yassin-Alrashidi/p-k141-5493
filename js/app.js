@@ -4,11 +4,11 @@
   var T = function (k) { return I18N.t(k); };
   var CFG = window.CRM_CONFIG || {};
   /* build number: bump together with the ?v= refs in index.html and the cache name in sw.js */
-  var BUILD = '136';
+  var BUILD = '139';
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
-  var ORDER = ['home', 'tasks', 'attend', 'leaves', 'clients', 'materials', 'inbox', 'chat', 'expenses', 'salary', 'assets', 'resign', 'me'];
+  var ORDER = ['home', 'tasks', 'attend', 'leaves', 'clients', 'materials', 'inbox', 'chat', 'expenses', 'salary', 'points', 'assets', 'resign', 'me'];
   /* wheel order: Home sits in the middle, next pages go right, previous pages go left */
-  var DIALORD = ['inbox', 'salary', 'expenses', 'assets', 'resign', 'me', 'home', 'tasks', 'attend', 'leaves', 'clients', 'materials'];
+  var DIALORD = ['inbox', 'salary', 'expenses', 'assets', 'resign', 'me', 'home', 'tasks', 'attend', 'leaves', 'clients', 'materials', 'points'];
   function dset(i) { if (dial && i >= 0) dial.set(i); }
   function DI(oi) { return DIALORD.indexOf(ORDER[oi]); }
   var me = null, profiles = [], D = { chat_messages: [], tasks: [], task_comments: [], attendance: [], notifications: [], decisions: [], task_ack: [], stars: [], broadcasts: [], leaves: [], resignations: [], clients: [], retainers: [], expenses: [], assets: [], client_members: [], attendance_required: [] };
@@ -298,6 +298,7 @@
     try { D.staff_notes = await Store.list('staff_notes'); NOTES_LIVE = true; } catch (e) { D.staff_notes = []; NOTES_LIVE = false; }
     SQL16 = await Store.probeCol('tasks', 'drive_link');
     SQL17 = await Store.probeCol('tasks', 'estimate_value');
+    PTS_COLS = await Store.probeCol('tasks', 'points_value');
     autoStop();
   }
   function cairoSecs(ms) { try { var p = new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', hour: 'numeric', minute: 'numeric', second: 'numeric', hourCycle: 'h23' }).formatToParts(new Date(ms)), g = function (t) { return Number((p.filter(function (x) { return x.type === t; })[0] || {}).value) || 0; }; return g('hour') * 3600 + g('minute') * 60 + g('second'); } catch (e) { var d = new Date(ms); return d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds(); } }
@@ -472,7 +473,7 @@ function teamsSheet() {
   var EMPTY = function () { return '<div class="empty e-' + (ORDER[cur] || 'home') + '"><svg class="emptyeye" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="15" fill="none" stroke="currentColor" stroke-width="2.6"/><circle cx="24" cy="24" r="6" fill="none" stroke="currentColor" stroke-width="1.4" opacity=".55"/></svg><div>' + EMPTYTXT() + '</div></div>'; };
   function openLbl(n) { return I18N.lang === 'ar' ? (n ? 'Tasks مفتوحة: ' + n : 'مفيش Tasks مفتوحة') : (n === 0 ? 'No open tasks' : n + (n === 1 ? ' open task' : ' open tasks')); }
   function EMPTYTXT() { var m = { home: ['All quiet. Nothing needs you.', 'هادي. مفيش حاجة محتاجاك.'], tasks: [(isMgr() ? 'No tasks here. Tap + to add one.' : 'No tasks here.'), 'مفيش مهام هنا.'], attend: ['No check-ins yet.', 'مفيش حضور متسجل لسه.'], leaves: ['No leave requests.', 'مفيش طلبات إجازة.'], clients: [(isMgr() ? 'No clients yet. Tap + to add one.' : 'No clients yet.'), 'مفيش عملاء لسه.'], expenses: ['No expenses yet.', 'مفيش مصروفات لسه.'], assets: ['No files yet. Tap New asset to add a link.', 'مفيش ملفات لسه. دوس ملف جديد وضيف لينك.'], resign: ['No resignations.', 'مفيش استقالات.'], materials: ['No clients yet. Admins add clients and their files here.', 'مفيش عملاء لسه. الأدمن بيضيف العملاء وملفاتهم هنا.'], me: ['Nothing here.', 'مفيش حاجة هنا.'] }[ORDER[cur] || 'home']; return m ? L(m[0], m[1]) : T('none'); }
-  var ENNAME = { inbox: 'INBOX', staff: 'EMPLOYEES', expenses: 'EXPENSES', salary: 'SALARY', assets: 'ASSETS', home: 'DASHBOARD', tasks: 'TASKS', attend: 'ATTENDANCE', leaves: 'LEAVES', clients: 'CLIENTS', materials: 'MATERIALS', chat: 'CHAT', resign: 'RESIGNATIONS', me: 'PROFILE' };
+  var ENNAME = { inbox: 'INBOX', staff: 'EMPLOYEES', expenses: 'EXPENSES', salary: 'SALARY', points: 'POINTS', assets: 'ASSETS', home: 'DASHBOARD', tasks: 'TASKS', attend: 'ATTENDANCE', leaves: 'LEAVES', clients: 'CLIENTS', materials: 'MATERIALS', chat: 'CHAT', resign: 'RESIGNATIONS', me: 'PROFILE' };
   var V = {};
   V.staff = staffView;
   /* قسم «الصندوق»: موديول مستقل بيرسم جوه العنصر ده (js/inbox.core.js + js/inbox.ui.js) */
@@ -531,7 +532,7 @@ function teamsSheet() {
     var h = '<h1>' + T('tasks') + '</h1>' + scopeBar() + chipBar('tasks', ['todo', 'in_progress', 'done'], 'st.');
     h += viewBar();
     if (filters.view === 'deadlines') return h + deadlines(rows);
-    h += rows.length ? '<div class="board">' + rows.map(function (t, k) { var late = isLate(t), soon = isSoon(t); return '<button class="item note ' + (late ? 'nr' : t.status === 'done' ? 'ng' : t.status === 'in_progress' ? 'nb2' : 'ny') + '" data-task="' + t.id + '"><div class="t">' + esc(t.title) + '</div>' + (t.description ? '<p class="nd">' + esc(String(t.description).slice(0, 70)) + '</p>' : '') + '<div class="m">' + pill(t.status, T('st.' + t.status)) + (late ? pill('urgent', T('overdue')) : soon ? pill('high', T('soon')) : '') + (t.due_date ? '<span>' + I18N.date(t.due_date) + '</span>' : '') + ckChip(t) + '</div>' + (t.client_id || (isMgr() && scope === 'all' && t.assigned_to) ? '<div class="nf">' + (t.client_id ? '<span class="ncl">' + esc(clientName(t.client_id)) + '</span>' : '') + (isMgr() && scope === 'all' && t.assigned_to ? '<span>' + esc((nameOf(t.assigned_to) || '').split(' ')[0]) + '</span>' : '') + '</div>' : '') + '</button>'; }).join('') + '</div>' : EMPTY();
+    h += rows.length ? '<div class="board">' + rows.map(function (t, k) { var late = isLate(t), soon = isSoon(t); return '<button class="item note ' + (late ? 'nr' : t.status === 'done' ? 'ng' : t.status === 'in_progress' ? 'nb2' : 'ny') + '" data-task="' + t.id + '"><div class="t">' + esc(t.title) + '</div>' + (t.description ? '<p class="nd">' + esc(String(t.description).slice(0, 70)) + '</p>' : '') + '<div class="m">' + pill(t.status, T('st.' + t.status)) + (t.points_value != null ? '<span class="pill pnum" dir="ltr">+' + Number(t.points_value) + '</span>' : '') + (late ? pill('urgent', T('overdue')) : soon ? pill('high', T('soon')) : '') + (t.due_date ? '<span>' + I18N.date(t.due_date) + '</span>' : '') + ckChip(t) + '</div>' + (t.client_id || (isMgr() && scope === 'all' && t.assigned_to) ? '<div class="nf">' + (t.client_id ? '<span class="ncl">' + esc(clientName(t.client_id)) + '</span>' : '') + (isMgr() && scope === 'all' && t.assigned_to ? '<span>' + esc((nameOf(t.assigned_to) || '').split(' ')[0]) + '</span>' : '') + '</div>' : '') + '</button>'; }).join('') + '</div>' : EMPTY();
     if (me.role === 'admin' && D.tasks.length) h += '<div class="acts" style="margin-top:18px"><button class="btn ghost danger" data-act="clr:tasks">' + L('Clear all tasks', 'مسح كل الـ Tasks') + '</button></div>';
     return h;
   };
@@ -918,6 +919,229 @@ V.attend = function () {
     return h;
   };
 
+  /* ---------- points: the rules, the floor, and where each person stands ---------- */
+  var ptsMonth = ymd(new Date()).slice(0, 7);
+  var PTS = { month: null, at: 0, me: null, board: [], ledger: [], summary: [], rules: [], entries: [], settings: null, busy: false, err: '' };
+  var PTS_COLS = false;   /* the round20 task columns (value + duration) are in the database */
+  var PTS_EV = ['att_on_time', 'att_late', 'att_late_grace', 'att_absent', 'suggestion'];
+  function ptsEvName(ev) {
+    return {
+      att_on_time: L('On-time attendance', 'حضور في الميعاد'),
+      att_late: L('Late, inside the grace', 'تأخير في حدود السماح'),
+      att_late_grace: L('Late, past the grace', 'تأخير بعد السماح'),
+      att_absent: L('Absence', 'غياب'),
+      task_on_time: L('Task delivered on time', 'Task اتسلّم في الميعاد'),
+      task_late: L('Task late, inside the grace', 'Task اتأخر في حدود السماح'),
+      task_late_grace: L('Task late, past the grace', 'Task اتأخر بعد السماح'),
+      suggestion: L('Suggestion accepted', 'اقتراح مفيد اتقبل'),
+      manual: L('Manual adjustment', 'تعديل يدوي')
+    }[ev] || ev;
+  }
+  function ptsTeam() { return profiles.filter(function (p) { return p.role !== 'admin' && !p.disabled_at; }); }
+  function ptsName(id) { var p = profiles.filter(function (x) { return x.id === id; })[0]; return p ? (p.name || p.email) : '?'; }
+  function ptsSigned(n) { n = Number(n || 0); return (n > 0 ? '+' : n < 0 ? '-' : '') + Math.abs(n); }
+  function ptsDay(ts) {
+    if (!ts) return '';
+    try { return new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', day: '2-digit', month: '2-digit' }).format(new Date(ts)); }
+    catch (e) { return String(ts).slice(5, 10).split('-').reverse().join('/'); }
+  }
+  function ptsRuleValue(ev, dflt) {
+    var rows = (PTS.rules || []).filter(function (r) { return r.event === ev && r.active; });
+    if (!rows.length) return dflt;
+    return rows.reduce(function (s, r) { return s + Number(r.points || 0); }, 0);
+  }
+  function ptsMonthNav() {
+    var next = monthShift(ptsMonth, 1) > ymd(new Date()).slice(0, 7);
+    return '<div class="acts" style="margin:0 0 14px"><button class="btn" data-act="ptsmonth" data-m="' + monthShift(ptsMonth, -1) + '">‹</button><button class="btn ghost" style="flex:3;cursor:default">' + monthLabel(ptsMonth) + '</button><button class="btn" data-act="ptsmonth" data-m="' + monthShift(ptsMonth, 1) + '"' + (next ? ' disabled' : '') + '>›</button></div>';
+  }
+  function ptsReload() {
+    var m = ptsMonth;
+    var jobs = [Store.points.me(m), Store.points.board(m), Store.points.ledger(me.id, m)];
+    if (isAdm()) jobs = jobs.concat([Store.points.summary(m), Store.list('point_rules'), Store.list('point_entries'), Store.points.settings()]);
+    return Promise.all(jobs).then(function (r) {
+      PTS.me = r[0]; PTS.board = r[1] || []; PTS.ledger = r[2] || [];
+      if (isAdm()) { PTS.summary = r[3] || []; PTS.rules = r[4] || []; PTS.entries = r[5] || []; PTS.settings = r[6] || null; }
+      PTS.month = m; PTS.at = Date.now(); PTS.err = '';
+      if (inPanel && ORDER[cur] === 'points') render(0);
+      return true;
+    });
+  }
+  function ptsFetch(force) {
+    if (!me) return;
+    if (!force && (PTS.month === ptsMonth || PTS.err)) return;
+    if (PTS.busy) return;
+    PTS.busy = true;
+    ptsReload().catch(function (e) {
+      PTS.err = String((e && e.message) || e);
+      if (inPanel && ORDER[cur] === 'points') render(0);
+    }).then(function () { PTS.busy = false; });
+  }
+  async function ptsAct(fn, okMsg) {
+    try { await fn(); PTS.month = null; PTS.at = 0; await load(); await ptsReload(); if (okMsg) toast(T(okMsg)); return true; }
+    catch (e) { toast(failMsg(e)); return false; }
+  }
+  function ptsLedgerHtml(rows, ownerId) {
+    rows = rows || [];
+    if (!rows.length) return '<p class="sub">' + L('Nothing recorded this month.', 'مفيش حاجة متسجلة الشهر ده.') + '</p>';
+    return '<div class="plist">' + rows.map(function (r) {
+      var who = (r.actor && r.actor !== ownerId) ? esc(ptsName(r.actor)) : '';
+      var note = r.note ? esc(r.note) : '';
+      var sub = [note, who].filter(function (x) { return x; }).join(' · ');
+      return '<div class="prow"><span class="pdt">' + ptsDay(r.ts) + '</span><span class="pnm">' + esc(ptsEvName(r.ev)) + (sub ? '<small>' + sub + '</small>' : '') + '</span><b class="ppts' + (Number(r.pts) < 0 ? ' neg' : '') + '">' + ptsSigned(r.pts) + '</b></div>';
+    }).join('') + '</div>';
+  }
+  function ptsBoardHtml(bd) {
+    if (!bd || !bd.length) return '<p class="sub">' + L('Nobody on the board yet.', 'لسه مفيش حد على اللوحة.') + '</p>';
+    return '<div class="plist">' + bd.map(function (r) {
+      var on = r.user_id === me.id;
+      return '<div class="prow' + (on ? ' me' : '') + '"><span class="prk' + (r.rk <= 3 ? ' top' : '') + '">' + r.rk + '</span><span class="pnm">' + esc(ptsName(r.user_id)) + (on ? ' <i>' + L('you', 'انت') + '</i>' : '') + '</span><b class="ppts' + (Number(r.pts) < 0 ? ' neg' : '') + '">' + ptsSigned(r.pts) + '</b></div>';
+    }).join('') + '</div>';
+  }
+  V.points = function () {
+    ptsFetch(false);
+    var h = '<h1>' + L('Points', 'النقاط') + '</h1><p class="sub">' + L('Every point comes from a rule the admins set. Attendance and tasks are judged against the grace period.', 'كل نقطة جاية من قاعدة الإدارة حاططها. الحضور والتاسكات بتتحاسب على السماح.') + '</p>' + ptsMonthNav();
+    if (PTS.err) {
+      var need = /could not find|does not exist|schema cache|404/i.test(PTS.err);
+      return h + '<div class="card"><b>' + (need ? L('The database needs one step first', 'قاعدة البيانات محتاجة خطوة الأول') : L('Could not load the points', 'معرفتش أجيب النقاط')) + '</b><p class="m" style="color:var(--ash);margin:8px 0 0">' + (need ? L('This page needs the round20 SQL run once in Supabase. Until then it stays empty.', 'الصفحة دي محتاجة round20.sql يتشغل مرة واحدة في سوبابيز. لحد ساعتها هتفضل فاضية.') : esc(PTS.err)) + '</p><button class="btn" data-act="ptsretry" style="margin-top:12px">' + L('Try again', 'جرّب تاني') + '</button></div>';
+    }
+    var my = PTS.me;
+    if (!my) return h + '<p class="sub">' + L('Loading…', 'بيحمّل…') + '</p>';
+    var bd = PTS.board || [];
+
+    if (isAdm()) {
+      var top = bd.length ? bd[0] : null;
+      h += '<div class="kpi red" style="margin:0 0 12px"><b class="pnum">' + (top ? ptsSigned(top.pts) : '-') + '</b><span>' + (top ? esc(ptsName(top.user_id)) + ' · ' + L('top of the month', 'أعلى نقاط الشهر') : L('nothing yet this month', 'لسه مفيش حاجة الشهر ده')) + '</span></div>';
+
+      var sum = PTS.summary || [];
+      var first = sum[0] || null;
+      h += '<h2>' + L('Everyone, earned and deducted', 'كل واحد: كسب وخصم') + '</h2>';
+      h += '<p class="m" style="color:var(--mut);margin:-6px 0 10px">' + (first ? L('Last ' + first.months + ' months (' + first.first_month + ' → ' + first.last_month + ') · the floor is ' + first.threshold + ' points', 'آخر ' + first.months + ' شهور (' + first.first_month + ' → ' + first.last_month + ') · الحد الأدنى ' + first.threshold + ' نقطة') : '') + '</p>';
+      h += sum.length ? '<div class="plist">' + sum.map(function (r) {
+        var on = r.user_id === me.id;
+        return '<button class="prow p3' + (on ? ' me' : '') + '" data-ptuser="' + r.user_id + '"><span class="pnm">' + esc(ptsName(r.user_id)) + '<small>' + L('earned ', 'كسب ') + '+' + r.p_earned + ' · ' + L('deducted ', 'خصم ') + '-' + r.p_deducted + '</small></span><b class="ppts' + (r.p_net < 0 ? ' neg' : '') + '">' + ptsSigned(r.p_net) + '</b>' + (r.under_line ? pill('urgent', L('under the floor', 'تحت الحد')) : pill('done', L('above it', 'فوق الحد'))) + '</button>';
+      }).join('') + '</div>' : '<p class="sub">' + L('Nobody on the team yet.', 'لسه مفيش حد في الفريق.') + '</p>';
+      h += '<p class="m" style="color:var(--mut);margin:10px 0 0">' + L('Tap a person for the month, point by point.', 'دوس على أي حد تشوف شهره نقطة نقطة.') + '</p>';
+
+      h += '<h2>' + L('Team ranking · ' + monthLabel(ptsMonth), 'ترتيب الفريق · ' + monthLabel(ptsMonth)) + '</h2>';
+      h += '<p class="m" style="color:var(--mut);margin:-6px 0 10px">' + L('The table above is the whole review period; this is this month on its own.', 'الجدول اللي فوق على مدة المراجعة كلها، وده الشهر ده لوحده.') + '</p>' + ptsBoardHtml(bd);
+      h += '<p class="m" style="color:var(--mut);margin:10px 0 0">' + L('The ranking is for everyone. Nobody sees anyone else\'s detail.', 'الترتيب بيشوفه الكل. تفاصيل نقاط حد تاني محدش بيشوفها.') + '</p>';
+
+      h += '<h2>' + L('Admin', 'الإدارة') + '</h2><div class="acts" style="margin:0 0 12px"><button class="btn" data-act="ptsrules">' + L('Rules and floor', 'القواعد والحد') + '</button><button class="btn" data-act="ptsmanual">' + L('Add or take points', 'زوّد أو اخصم') + '</button></div>';
+      return h;
+    }
+
+    h += '<div class="kpi red" style="margin:0 0 10px"><b class="pnum">' + ptsSigned(my.pts) + '</b><span>' + L('my points · ', 'نقاطي · ') + monthLabel(ptsMonth) + '</span></div>';
+    h += '<div class="two3"><div class="kpi"><b>' + (my.rk ? my.rk : '-') + '</b><span>' + (my.rk ? L('of ' + my.total + ' in the team', 'من ' + my.total + ' في الفريق') : L('no place', 'من غير ترتيب')) + '</span></div>' +
+      '<div class="kpi"><b class="pnum">+' + my.earned + '</b><span>' + L('earned this month', 'كسبت الشهر ده') + '</span></div>' +
+      '<div class="kpi"><b class="pnum">-' + my.deducted + '</b><span>' + L('deducted this month', 'اتخصم الشهر ده') + '</span></div></div>';
+    h += '<div class="kpi' + (my.under_line ? ' red' : '') + '" style="margin:0 0 6px"><b class="pnum">' + ptsSigned(my.p_net) + '</b><span>' + L('last ' + my.months + ' months (' + my.first_month + ' → ' + my.last_month + ')', 'آخر ' + my.months + ' شهور (' + my.first_month + ' → ' + my.last_month + ')') + '</span></div>';
+    h += '<p class="m" style="color:var(--mut);margin:0 0 16px">' + (my.under_line
+      ? L('You are under the floor of ' + my.threshold + ' points. The admins see it too.', 'انت تحت الحد الأدنى (' + my.threshold + ' نقطة). الإدارة شايفاها.')
+      : L('You are above the floor of ' + my.threshold + ' points.', 'انت فوق الحد الأدنى (' + my.threshold + ' نقطة).')) + '</p>';
+
+    h += '<h2>' + L('Team ranking · ' + monthLabel(ptsMonth), 'ترتيب الفريق · ' + monthLabel(ptsMonth)) + '</h2>';
+    h += '<p class="m" style="color:var(--mut);margin:-6px 0 10px">' + L('This month on its own; the card above is the whole review period.', 'ده الشهر ده لوحده، والكارت اللي فوق على مدة المراجعة كلها.') + '</p>' + ptsBoardHtml(bd);
+    h += '<h2>' + L('Where my points came from', 'نقاطي جت من إيه') + '</h2>' + ptsLedgerHtml(PTS.ledger || [], me.id);
+    return h;
+  };
+  function ptsPersonSheet(id) {
+    if (!isAdm()) return;
+    var r = (PTS.summary || []).filter(function (x) { return x.user_id === id; })[0];
+    if (!r) return;
+    var head = '<h2>' + esc(ptsName(id)) + '</h2>' +
+      '<div class="two3" style="margin:6px 0 4px"><div class="kpi"><b class="pnum">+' + r.p_earned + '</b><span>' + L('earned', 'كسب') + '</span></div>' +
+      '<div class="kpi"><b class="pnum">-' + r.p_deducted + '</b><span>' + L('deducted', 'خصم') + '</span></div>' +
+      '<div class="kpi' + (r.p_net < 0 ? ' red' : '') + '"><b class="pnum">' + ptsSigned(r.p_net) + '</b><span>' + L('net', 'الصافي') + '</span></div></div>' +
+      '<p class="sub">' + L('Over ' + r.months + ' months (' + r.first_month + ' → ' + r.last_month + '). The floor is ' + r.threshold + ' points.', 'على ' + r.months + ' شهور (' + r.first_month + ' → ' + r.last_month + '). الحد الأدنى ' + r.threshold + ' نقطة.') + '</p>';
+    openSheet(head + '<p class="sub">' + L('Loading…', 'بيحمّل…') + '</p>');
+    Store.points.ledger(id, ptsMonth).then(function (rows) {
+      openSheet(head + '<h2>' + monthLabel(ptsMonth) + '</h2>' + ptsLedgerHtml(rows, id));
+    }).catch(function (e) { openSheet(head + '<p class="sub">' + esc(String((e && e.message) || e)) + '</p>'); });
+  }
+  function ptsRulesSheet() {
+    if (!isAdm()) return;
+    var st = PTS.settings || { att_grace_minutes: 15, task_grace_hours: 24, threshold: 1000, review_months: 2 };
+    var rules = (PTS.rules || []).slice().sort(function (a, b) { return PTS_EV.indexOf(a.event) - PTS_EV.indexOf(b.event); });
+    openSheet('<h2>' + L('Rules and floor', 'القواعد والحد') + '</h2>' +
+      '<p class="sub">' + L('The grace periods decide when "late" becomes a deduction. The floor is the number you review people against.', 'السماح هو اللي بيحدد امتى التأخير يبقى خصم. والحد هو الرقم اللي بتراجع بيه على الناس.') + '</p>' +
+      '<div class="two"><label class="fld"><span>' + L('Attendance grace (minutes)', 'سماح الحضور (دقايق)') + '</span><input id="psga" type="number" inputmode="numeric" dir="ltr" min="0" max="240" value="' + Number(st.att_grace_minutes) + '"></label>' +
+      '<label class="fld"><span>' + L('Task grace (hours)', 'سماح الـ Task (ساعات)') + '</span><input id="psgt" type="number" inputmode="numeric" dir="ltr" min="0" max="720" value="' + Number(st.task_grace_hours) + '"></label></div>' +
+      '<div class="two"><label class="fld"><span>' + L('Floor (points)', 'الحد الأدنى (نقطة)') + '</span><input id="psth" type="number" inputmode="numeric" dir="ltr" min="0" max="100000" value="' + Number(st.threshold) + '"></label>' +
+      '<label class="fld"><span>' + L('Review period (months)', 'مدة المراجعة (شهور)') + '</span><input id="psrm" type="number" inputmode="numeric" dir="ltr" min="1" max="12" value="' + Number(st.review_months) + '"></label></div>' +
+      '<p class="err" id="ferr"></p><button class="btn" id="pssave" style="display:block;width:100%;margin-bottom:20px">' + L('Save the settings', 'احفظ الإعدادات') + '</button>' +
+      '<h2>' + L('The rules', 'القواعد') + '</h2><p class="sub">' + L('Every active rule counts once each time its event happens. Two rules on the same event add up.', 'كل قاعدة مفعّلة بتتحسب مرة كل ما الحدث يحصل. قاعدتين على نفس الحدث بيتجمعوا.') + '</p>' +
+      '<p class="sub" style="margin:-6px 0 12px">' + L('A task is worth the value written on the task itself: the full value on time, nothing inside the grace, the value taken back past it.', 'الـ Task بياخد القيمة المكتوبة عليه: القيمة كاملة في الميعاد، صفر في حدود السماح، والقيمة بتتخصم بعد السماح.') + '</p>' +
+      (rules.length ? rules.map(function (r) {
+        var p = Number(r.points || 0);
+        return '<div class="card"><div class="row"><b>' + esc(r.name) + '</b><span class="pill pnum ' + (p < 0 ? 'urgent' : p > 0 ? 'done' : '') + '">' + ptsSigned(p) + '</span></div>' +
+          ((r.name === ptsEvName(r.event) && r.active) ? '' : '<small style="color:var(--ash)">' + esc(ptsEvName(r.event)) + (r.active ? '' : ' · ' + L('off', 'متوقفة')) + '</small>') +
+          '<div class="acts" style="margin-top:10px"><button class="btn" data-ptrule="' + r.id + '">' + T('edit') + '</button><button class="btn ghost" data-ptruledel="' + r.id + '">' + T('delete') + '</button></div></div>';
+      }).join('') : '<p class="sub">' + L('No rules yet.', 'مفيش قواعد لسه.') + '</p>') +
+      '<button class="btn big" data-ptrule="new">' + L('New rule', 'قاعدة جديدة') + '</button>');
+    $('#pssave').onclick = async function () {
+      var ga = parseInt(f('#psga'), 10), gt = parseInt(f('#psgt'), 10), th = parseInt(f('#psth'), 10), rm = parseInt(f('#psrm'), 10);
+      if (isNaN(ga) || ga < 0 || ga > 240) { $('#ferr').textContent = L('Attendance grace goes from 0 to 240 minutes.', 'سماح الحضور من 0 لـ 240 دقيقة.'); return; }
+      if (isNaN(gt) || gt < 0 || gt > 720) { $('#ferr').textContent = L('Task grace goes from 0 to 720 hours.', 'سماح الـ Task من 0 لـ 720 ساعة.'); return; }
+      if (isNaN(th) || th < 0) { $('#ferr').textContent = L('Write the floor in points.', 'اكتب الحد الأدنى بالنقاط.'); return; }
+      if (isNaN(rm) || rm < 1 || rm > 12) { $('#ferr').textContent = L('The review period is 1 to 12 months.', 'مدة المراجعة من شهر لـ 12 شهر.'); return; }
+      var ok = await ptsAct(function () { return Store.points.saveSettings({ att_grace_minutes: ga, task_grace_hours: gt, threshold: th, review_months: rm }); }, 'saved');
+      if (ok) ptsRulesSheet();
+    };
+  }
+  function ptsRuleForm(id) {
+    if (!isAdm()) return;
+    var r = id === 'new' ? { name: '', event: 'att_on_time', points: 5, active: true } : (PTS.rules || []).filter(function (x) { return x.id === id; })[0];
+    if (!r) return;
+    openSheet('<h2>' + (id === 'new' ? L('New rule', 'قاعدة جديدة') : L('Edit rule', 'تعديل القاعدة')) + '</h2>' +
+      '<label class="fld"><span>' + L('Name', 'الاسم') + '</span><input id="prn" maxlength="60" autocomplete="off" value="' + esc(r.name || '') + '"></label>' +
+      '<label class="fld"><span>' + L('Event', 'الحدث') + '</span><select id="pre">' + PTS_EV.map(function (e) { return '<option value="' + e + '"' + (e === r.event ? ' selected' : '') + '>' + esc(ptsEvName(e)) + '</option>'; }).join('') + '</select></label>' +
+      '<label class="fld"><span>' + L('Points (negative takes away)', 'النقاط (بالسالب بخصم)') + '</span><input id="prp" type="number" inputmode="numeric" dir="ltr" value="' + Number(r.points || 0) + '"></label>' +
+      '<label class="row" style="justify-content:flex-start;margin:0 0 14px"><input type="checkbox" id="pra" style="width:auto"' + (r.active ? ' checked' : '') + '> ' + L('Active', 'مفعّلة') + '</label>' +
+      '<p class="err" id="ferr"></p><button class="btn big" id="ok">' + T('save') + '</button>');
+    $('#ok').onclick = async function () {
+      var nm = f('#prn').replace(/\s+/g, ' ').trim(), ev = f('#pre'), pv = parseInt(f('#prp'), 10), act = $('#pra').checked;
+      if (!nm) { $('#ferr').textContent = L('Give the rule a name.', 'اكتب اسم للقاعدة.'); return; }
+      if (isNaN(pv) || pv < -100 || pv > 100) { $('#ferr').textContent = L('Points go from -100 to 100.', 'النقاط من -100 لـ 100.'); return; }
+      var row = { name: nm.slice(0, 60), event: ev, points: pv, active: act };
+      var ok = await ptsAct(function () { return id === 'new' ? Store.insert('point_rules', row) : Store.update('point_rules', id, row); }, 'saved');
+      if (ok) ptsRulesSheet();
+    };
+  }
+  function ptsRuleDelete(id) {
+    if (!isAdm()) return;
+    var r = (PTS.rules || []).filter(function (x) { return x.id === id; })[0];
+    if (!r) return;
+    openSheet('<h2>' + T('delete') + '</h2><p class="sub">' + esc(r.name) + '</p><p class="m" style="color:var(--ash)">' + L('The points it already added stay where they are. From now on it stops counting.', 'النقاط اللي اتضافت خلاص بتفضل زي ما هي. من دلوقتي بتبطّل تتحسب.') + '</p><div class="acts"><button class="btn danger" id="ok">' + T('delete') + '</button><button class="btn ghost" id="no">' + T('cancel') + '</button></div>');
+    $('#no').onclick = closeSheet;
+    $('#ok').onclick = async function () { var ok = await ptsAct(function () { return Store.remove('point_rules', id); }, 'saved'); if (ok) ptsRulesSheet(); };
+  }
+  function ptsManualSheet() {
+    if (!isAdm()) return;
+    var team = ptsTeam();
+    if (!team.length) { toast(L('No one on the team yet.', 'مفيش حد في الفريق لسه.')); return; }
+    openSheet('<h2>' + L('Add or take points', 'زوّد أو اخصم') + '</h2><p class="sub">' + L('You are the one who sees what happens day to day. The reason is required and stays in that person\'s history.', 'انت اللي شايف اللي بيحصل يوم بيوم. السبب إلزامي وبيفضل في سجل الشخص.') + '</p>' +
+      '<label class="fld"><span>' + L('Who', 'مين') + '</span><select id="pmu">' + team.map(function (p) { return '<option value="' + p.id + '">' + esc(p.name || p.email) + '</option>'; }).join('') + '</select></label>' +
+      '<label class="fld"><span>' + L('Type', 'النوع') + '</span><select id="pmk"><option value="manual">' + L('Manual adjustment', 'تعديل يدوي') + '</option><option value="suggestion">' + L('Accepted suggestion', 'اقتراح مفيد اتقبل') + '</option></select></label>' +
+      '<label class="fld"><span>' + L('Points', 'النقاط') + '</span><input id="pmp" type="number" inputmode="numeric" dir="ltr" placeholder="10 / -5"></label>' +
+      '<label class="fld"><span id="pmrl">' + L('Reason (required)', 'السبب (إلزامي)') + '</span><textarea id="pmr" maxlength="300" placeholder="' + L('What it was for', 'اتحسبت على إيه') + '"></textarea></label>' +
+      '<p class="sub" style="margin:-6px 0 12px">' + L('It counts in ', 'بتتحسب في ') + monthLabel(ptsMonth) + '</p>' +
+      '<p class="err" id="ferr"></p><button class="btn big" id="ok">' + T('save') + '</button>');
+    var sugVal = ptsRuleValue('suggestion', 10);
+    $('#pmk').onchange = function () {
+      var sug = f('#pmk') === 'suggestion', inp = $('#pmp');
+      if (sug) { inp.value = sugVal; inp.disabled = true; $('#pmrl').textContent = L('What the suggestion was', 'الاقتراح كان إيه'); }
+      else { inp.disabled = false; if (String(inp.value) === String(sugVal)) inp.value = ''; $('#pmrl').textContent = L('Reason (required)', 'السبب (إلزامي)'); }
+    };
+    $('#ok').onclick = async function () {
+      var u = f('#pmu'), kd = f('#pmk'), pv = parseInt(f('#pmp'), 10), rs = f('#pmr').replace(/\s+/g, ' ').trim();
+      if (isNaN(pv) || pv === 0) { $('#ferr').textContent = L('Write a number of points, up or down.', 'اكتب عدد النقاط، زيادة أو خصم.'); return; }
+      if (pv < -1000 || pv > 1000) { $('#ferr').textContent = L('That is too many points at once.', 'النقاط كتير أوي مرة واحدة.'); return; }
+      if (rs.length < 2) { $('#ferr').textContent = L('The reason is required.', 'السبب إلزامي.'); return; }
+      var ok = await ptsAct(function () { return Store.insert('point_entries', { user_id: u, points: pv, kind: kd, reason: rs.slice(0, 300), month: ptsMonth }); }, 'saved');
+      if (ok) closeSheet();
+    };
+  }
+
   /* ---------- render + transitions ---------- */
   var inPanel = false, QUICK = { expenses: 1, assets: 1, tasks: 1, leaves: 1, clients: 1, resign: 1, materials: 1 };
   function render(dir) {
@@ -1054,17 +1278,18 @@ V.attend = function () {
     var mgr = isMgr(), pv = null;
     var clSel = '<label class="fld"><span>' + T('f.client') + '</span><select id="fcl"><option value="">' + T('none.client') + '</option>' + D.clients.filter(function (c) { return c.status !== 'closed'; }).map(function (c) { return '<option value="' + c.id + '"' + (c.id === (t ? t.client_id : cid0) ? ' selected' : '') + '>' + esc(c.name) + '</option>'; }).join('') + '</select></label>';
     var tl = teamList();
-    var who = mgr ? '<label class="fld"><span>' + L('Estimate', 'التقدير') + '</span><div class="row" style="gap:8px"><input id="fest" type="number" min="0" step="0.5" dir="ltr" inputmode="decimal" style="flex:1" value="' + esc(t && t.estimate_value != null ? t.estimate_value : '') + '"><select id="festu" style="flex:0 0 112px"><option value="days"' + (t && t.estimate_unit === 'hours' ? '' : ' selected') + '>' + L('Days', 'أيام') + '</option><option value="hours"' + (t && t.estimate_unit === 'hours' ? ' selected' : '') + '>' + L('Hours', 'ساعات') + '</option></select></div></label><label class="fld"><span>' + L('Delivery time', 'وقت التسليم') + '</span><input id="fdut" type="time" dir="ltr" value="' + esc(t && t.due_time ? String(t.due_time).slice(0, 5) : '') + '"></label>' + (SQL17 ? '' : '<p class="hint" style="font-size:12px">' + L('Estimate and delivery time switch on after the database step (sql/round17.sql).', 'التقدير ووقت التسليم بيتفعّلوا بعد خطوة الداتابيز (sql/round17.sql).') + '</p>') + '<label class="fld"><span>' + T('f.assignee') + '</span><select id="fw">' +
+    var who = mgr ? '<label class="fld"><span>' + T('f.assignee') + '</span><select id="fw">' +
       '<option value="*"' + (t && t.team && !t.team_id ? ' selected' : '') + '>' + T('whole') + '</option>' +
       (tl.length ? '<optgroup label="' + L('A team', 'فريق معيّن') + '">' + tl.map(function (x) { return '<option value="t:' + x.id + '"' + (t && t.team_id === x.id ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('') + '</optgroup>' : '') +
       '<optgroup label="' + L('One person', 'شخص واحد') + '">' + profiles.map(function (p) { return '<option value="' + p.id + '"' + ((t ? t.assigned_to : (uid0 || me.id)) === p.id ? ' selected' : '') + '>' + esc(p.name || p.email) + '</option>'; }).join('') + '</optgroup>' +
       '</select></label>' : '';
-    openSheet('<h2>' + T(t ? 'edit' : 'new.task') + '</h2><label class="fld"><span>' + T('f.title') + '</span><input id="ft" value="' + esc(t ? t.title : '') + '"></label>' + who + clSel + '<div class="two"><label class="fld"><span>' + T('f.prio') + '</span><select id="fp">' + options(['low', 'normal', 'high', 'urgent'], 'pr.', t ? t.priority : 'normal') + '</select></label><label class="fld"><span>' + T('f.due') + '</span><div class="chips" id="fdays" style="margin-bottom:8px">' + [['1', L('Tomorrow', 'بكرة')], ['3', L('3 days', '٣ أيام')], ['7', L('A week', 'أسبوع')], ['14', L('Two weeks', 'أسبوعين')]].map(function (d) { return '<button type="button" data-day="' + d[0] + '">' + d[1] + '</button>'; }).join('') + '</div><input id="fdu" type="date" dir="ltr" value="' + esc(t && t.due_date ? t.due_date : '') + '"></label></div><label class="fld"><span>' + T('f.desc') + '</span><textarea id="fd">' + esc(t ? (t.description || '') : '') + '</textarea></label>' + '<label class="fld"><span>' + L('Drive link', 'لينك الدرايف') + '</span><input id="fdr" dir="ltr" inputmode="url" autocomplete="off" placeholder="https://drive.google.com/..." value="' + esc(t && t.drive_link ? t.drive_link : '') + '"></label>' + (t ? '' : voiceBox('vb1')) + '<button class="btn big" id="ok">' + T(t ? 'save' : 'send') + '</button>');
+    openSheet('<h2>' + T(t ? 'edit' : 'new.task') + '</h2><label class="fld"><span>' + T('f.title') + '</span><input id="ft" value="' + esc(t ? t.title : '') + '"></label>' + who + clSel + '<div class="two"><label class="fld"><span>' + T('f.prio') + '</span><select id="fp">' + options(['low', 'normal', 'high', 'urgent'], 'pr.', t ? t.priority : 'normal') + '</select></label>' +
+      (PTS_COLS ? '<label class="fld"><span>' + L('Worth (points)', 'قيمة الـ Task (نقاط)') + '</span><input id="fpts" type="number" min="1" max="100" dir="ltr" inputmode="numeric" value="' + (t && t.points_value != null ? Number(t.points_value) : 5) + '"></label>' : '<label class="fld"><span>' + T('f.due') + '</span><input id="fdu" type="date" dir="ltr" value="' + esc(t && t.due_date ? t.due_date : '') + '"></label>') + '</div>' +
+      ((PTS_COLS || SQL17) ? '<label class="fld"><span>' + L('How long it gets (the deadline counts from now)', 'المدة (الديدلاين بيتحسب من دلوقتي)') + '</span><div class="row" style="gap:8px"><input id="fduv" type="number" min="0" step="0.5" dir="ltr" inputmode="decimal" style="flex:1" placeholder="' + L('any number', 'أي رقم') + '" value="' + (t && t.estimate_value != null ? Number(t.estimate_value) : '') + '"><select id="fduu" style="flex:0 0 110px"><option value="days"' + (t && t.estimate_unit === 'hours' ? '' : ' selected') + '>' + L('Days', 'أيام') + '</option><option value="hours"' + (t && t.estimate_unit === 'hours' ? ' selected' : '') + '>' + L('Hours', 'ساعات') + '</option></select></div><div class="chips" id="fdays" style="margin-top:8px">' + [['1', L('Tomorrow', 'بكرة')], ['3', L('3 days', '٣ أيام')], ['7', L('A week', 'أسبوع')], ['14', L('Two weeks', 'أسبوعين')]].map(function (d) { return '<button type="button" data-day="' + d[0] + '">' + d[1] + '</button>'; }).join('') + '</div></label>' : '') + '<label class="fld"><span>' + T('f.desc') + '</span><textarea id="fd">' + esc(t ? (t.description || '') : '') + '</textarea></label>' + '<label class="fld"><span>' + L('Drive link', 'لينك الدرايف') + '</span><input id="fdr" dir="ltr" inputmode="url" autocomplete="off" placeholder="https://drive.google.com/..." value="' + esc(t && t.drive_link ? t.drive_link : '') + '"></label>' + (t ? '' : voiceBox('vb1')) + '<button class="btn big" id="ok">' + T(t ? 'save' : 'send') + '</button>');
     if (!t) bindVoice('vb1', function (r) { pv = r; });
     [].slice.call(document.querySelectorAll('#fdays [data-day]')).forEach(function (b) {
       b.onclick = function () {
-        var d = new Date(Date.now() + (+b.dataset.day) * 864e5);
-        $('#fdu').value = d.toISOString().slice(0, 10);
+        if ($('#fduv')) { $('#fduv').value = b.dataset.day; $('#fduu').value = 'days'; }
         [].slice.call(document.querySelectorAll('#fdays [data-day]')).forEach(function (x) { x.classList.toggle('on', x === b); });
       };
     });
@@ -1075,7 +1300,16 @@ V.attend = function () {
       var team = allTeam || oneTeam;
       var drv = f('#fdr').trim();
       var row = { title: f('#ft').trim(), assigned_to: team ? null : fwv, team: team, team_id: oneTeam ? fwv.slice(2) : null, priority: f('#fp'), due_date: f('#fdu') || null, drive_link: drv && goodUrl(drv) ? drv : null, description: f('#fd'), client_id: f('#fcl') || null };
-      if (SQL17) { var eIv = f('#fest'), eIu = f('#festu'), eIt = f('#fdut'); row.estimate_value = eIv && eIv.trim() ? Number(eIv) : null; row.estimate_unit = eIu && eIu.value === 'hours' ? 'hours' : 'days'; row.due_time = eIt && eIt.value ? eIt.value + ':00' : null; }
+      if (PTS_COLS) {
+        var pvN = parseInt(f('#fpts'), 10);
+        row.points_value = isNaN(pvN) || pvN < 1 ? 5 : Math.min(100, pvN);
+      }
+      if (PTS_COLS || SQL17) {
+        var durRaw = f('#fduv').trim(), durN = durRaw && Number(durRaw) > 0 ? Number(durRaw) : null;
+        row.estimate_value = durN;
+        row.estimate_unit = f('#fduu') === 'hours' ? 'hours' : 'days';
+        if (PTS_COLS) row.due_date = durN ? null : (t && t.due_date ? t.due_date : null);
+      }
       if (!SQL16) { delete row.drive_link; delete row.team_id; if (oneTeam) { row.team = false; row.assigned_to = me.id; toast(L('Sending to a team needs the activation step. This one went to you.', 'الإرسال لفريق محتاج خطوة التفعيل. التاسك دي راحتلك إنت.')); } }
       if (t) {
         var moved = row.assigned_to !== t.assigned_to || !!row.team !== !!t.team;
@@ -1369,7 +1603,7 @@ V.attend = function () {
 
   /* ---------- events ---------- */
   document.addEventListener('click', function (e) {
-    var t = e.target.closest('[data-scope],[data-f],[data-go],[data-task],[data-leave],[data-client],[data-mat],[data-chat],[data-acc],[data-resign],[data-expense],[data-asset],[data-new],[data-role],[data-prof],[data-act],[data-nref],[data-pickstar],[data-cal],[data-cm],[data-cmp],[data-cmopen],[data-cmdone],[data-newtask],[data-setrole],[data-dis],[data-disgo],[data-tdel2],[data-staff],[data-sec],[data-snt],[data-ackview]'); if (!t) return;
+    var t = e.target.closest('[data-scope],[data-f],[data-go],[data-task],[data-leave],[data-client],[data-mat],[data-chat],[data-acc],[data-resign],[data-expense],[data-asset],[data-new],[data-role],[data-prof],[data-act],[data-nref],[data-pickstar],[data-cal],[data-cm],[data-cmp],[data-cmopen],[data-cmdone],[data-newtask],[data-setrole],[data-dis],[data-disgo],[data-tdel2],[data-staff],[data-sec],[data-snt],[data-ackview],[data-ptuser],[data-ptrule],[data-ptruledel]'); if (!t) return;
     var d = t.dataset;
     if (d.scope) { scope = d.scope; render(0); }
     else if (d.f) { var p = d.f.split(':'); filters[p[0]] = p[1]; render(0); }
@@ -1422,6 +1656,13 @@ V.attend = function () {
     else if (d.act === 'payroll') { payrollSheet(); }
     else if (d.act === 'paymonth') { payMonth = d.m; payrollSheet(); }
     else if (d.act === 'payedit') payEdit(d.u);
+    else if (d.act === 'ptsmonth') { ptsMonth = d.m; PTS.err = ''; PTS.month = null; PTS.at = 0; if (inPanel && ORDER[cur] === 'points') { render(0); ptsFetch(true); } }
+    else if (d.act === 'ptsretry') { PTS.err = ''; PTS.month = null; ptsFetch(true); render(0); }
+    else if (d.act === 'ptsrules') ptsRulesSheet();
+    else if (d.act === 'ptsmanual') ptsManualSheet();
+    else if (d.ptuser) ptsPersonSheet(d.ptuser);
+    else if (d.ptrule) ptsRuleForm(d.ptrule);
+    else if (d.ptruledel) ptsRuleDelete(d.ptruledel);
     else if (d.nref) { closeSheet(); goto(ORDER.indexOf(d.nref)); }
   });
   document.addEventListener('input', function (e) { if (e.target.id === 'q') { filters.q = e.target.value; var pos = e.target.selectionStart; render(0); var q = $('#q'); if (q) { q.focus(); try { q.setSelectionRange(pos, pos); } catch (x) {} } } });

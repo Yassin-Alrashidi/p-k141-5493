@@ -50,6 +50,12 @@
   html body .panel h1{font-size:38px!important;margin-bottom:10px!important}
   html body .panel .sub{max-width:760px}
 
+  /* keep the fixed quick-action stack clear of the right-aligned content on these long pages */
+  html body .panel[data-id="points"],html body .panel[data-id="tasks"]{padding-right:150px!important;padding-bottom:240px!important}
+
+  /* keep each person's review totals grouped at the right in the RTL points list */
+  html body .panel[data-id="points"] .prow.p3{grid-template-columns:auto auto auto!important;justify-content:start;gap:12px}
+
   /* dashboard tiles: four across, no full-width first tile */
   html body .panel .grid{grid-template-columns:repeat(4,1fr)!important;gap:14px!important}
   html body .panel .grid .kpi:first-child{grid-column:auto!important}
@@ -69,8 +75,9 @@
     position:fixed!important;top:0!important;bottom:0!important;left:auto!important;right:0!important;
     width:min(560px,46vw)!important;max-width:none!important;max-height:none!important;height:100vh!important;
     border-radius:0!important;border-inline-start:1px solid var(--ln)!important;
+    border-left:2px solid rgba(225,24,39,.55)!important;background:#111114!important;
     padding:26px 28px 48px!important;transform:translateX(105%)!important;
-    box-shadow:-40px 0 70px -40px rgba(0,0,0,.5)!important;
+    box-shadow:-40px 0 80px -24px rgba(0,0,0,.8)!important;
   }
   html body #sheet.on{transform:translateX(0)!important}
   html body #sheet .grab{
@@ -80,7 +87,7 @@
     font:400 22px/34px system-ui,sans-serif!important;text-align:center!important;cursor:pointer;z-index:52;
   }
   html body #sheet .grab:hover{background:rgba(225,24,39,.16)!important;color:var(--red)!important}
-  html body #sheetbg{background:rgba(10,10,12,.42)!important}
+  html body #sheetbg{background:rgba(0,0,0,.68)!important;backdrop-filter:blur(3px)!important;-webkit-backdrop-filter:blur(3px)!important}
 
   /* quick actions: bottom-right of the content area, out of the page's way */
   html body #addb{right:36px!important;left:auto!important;top:auto!important;bottom:28px!important;width:56px!important;height:56px!important}

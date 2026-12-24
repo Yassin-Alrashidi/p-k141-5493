@@ -14,6 +14,8 @@
     leaves: '<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>',
     clients: '<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.5 2.7-6 6-6s6 2.5 6 6"/><circle cx="17" cy="9" r="2.4"/><path d="M16 14.2c3 .2 5 2.3 5 5.3"/>',
     salary: '<rect x="3" y="6" width="18" height="12" rx="2.5"/><circle cx="12" cy="12" r="2.6"/><path d="M6.5 12h.01M17.5 12h.01"/>',
+    points: '<circle cx="12" cy="9" r="5"/><path d="M8.6 13.2L7 21l5-2.6L17 21l-1.6-7.8"/>',
+    inbox: '<path d="M3 12l9-8 9 8"/><path d="M5.5 10.5V20h13v-9.5"/><path d="M9.5 20v-5h5v5"/>',
     expenses: '<rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18M7 15h3"/>',
     assets: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
     resign: '<path d="M10 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h5"/><path d="M14 8l4 4-4 4M18 12H9"/>',
@@ -27,7 +29,7 @@
     out: '<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 8l-4 4 4 4M6 12h9"/>'
   };
   /* only used if the translation file has no entry for a page id */
-  var FALLBACK = { home: 'Dashboard', tasks: 'Tasks', attend: 'Attendance', leaves: 'Leaves', clients: 'Clients', materials: 'Materials', chat: 'Chat', expenses: 'Expenses', salary: 'Salary', assets: 'Assets', resign: 'Resignations', me: 'Me', staff: 'Employees' };
+  var FALLBACK = { home: 'Dashboard', tasks: 'Tasks', attend: 'Attendance', leaves: 'Leaves', clients: 'Clients', materials: 'Materials', chat: 'Chat', expenses: 'Expenses', salary: 'Salary', points: 'Points', inbox: 'Inbox', assets: 'Assets', resign: 'Resignations', me: 'Me', staff: 'Employees' };
 
   function svg(id, size) {
     return '<svg viewBox="0 0 24 24" width="' + (size || 19) + '" height="' + (size || 19) + '" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (ICON[id] || ICON.home) + '</svg>';
