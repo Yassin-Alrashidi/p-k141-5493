@@ -472,3 +472,69 @@ button.prow:active{background:var(--soft)}
 
 /* v140: the floor pill in the points list was clipping its Arabic text */
 .prow .pill{white-space:nowrap;letter-spacing:0;overflow:visible;flex:0 0 auto;padding:3px 11px}
+
+/* v141 — client identity kit: logo, colours, fonts, copy, page links and an open note.
+   Lives inside the client page and inside the task form, so a person sees the client's
+   colours and words without leaving the task. Same calm language as the rest: one line,
+   small caps labels, red only where you can act. */
+.kit{margin:12px 0 4px;border:1px solid var(--ln);border-radius:16px;background:var(--soft);overflow:hidden}
+.kit .kh{display:flex;align-items:center;gap:10px;width:100%;padding:10px 12px;text-align:start}
+.kit .klogo{flex:none;width:38px;height:38px;border-radius:10px;display:grid;place-items:center;background:var(--bg);border:1px solid var(--ln);overflow:hidden}
+.kit .klogo img{width:100%;height:100%;object-fit:contain;padding:3px}
+.kit .klogo i{font:800 16px 'Archivo',sans-serif;font-style:normal;color:var(--mut)}
+.kit .kt{flex:1;min-width:0}
+.kit .kt b{display:block;font:800 13.5px 'Cairo','Archivo',sans-serif;color:var(--fg)}
+.kit .kt small{display:block;font-size:11.5px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kit .kx{flex:none;width:26px;height:26px;border-radius:50%;border:1px solid var(--ln);display:grid;place-items:center;color:var(--mut);font:600 15px/1 'Archivo',sans-serif}
+.kit .kb{padding:2px 12px 12px;border-top:1px solid var(--ln)}
+.ksec{margin-top:12px}
+.ksh{display:flex;align-items:center;justify-content:flex-start;gap:9px;margin-bottom:8px}
+.ksh h4{margin:0;font:800 10.5px 'Archivo',sans-serif;letter-spacing:.16em;text-transform:uppercase;color:var(--mut)}
+html[lang=ar] .ksh h4{font-family:'Cairo','Archivo',sans-serif;letter-spacing:0;font-size:11.5px}
+.kadd{flex:none;width:22px;height:22px;border-radius:50%;border:1px solid rgba(225,24,39,.35);background:rgba(225,24,39,.09);color:var(--red);font:700 14px/1 'Archivo',sans-serif;display:grid;place-items:center}
+.knone{margin:0;font-size:12.5px;color:var(--mut)}
+.kplate{position:relative;border-radius:12px;background:var(--bg);border:1px solid var(--ln);padding:12px;display:grid;place-items:center;min-height:92px}
+.kplate img{max-width:100%;max-height:104px;object-fit:contain;display:block}
+.ksw{display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:8px}
+.kswi{position:relative;border-radius:10px;padding:8px;min-height:58px;display:flex;flex-direction:column;justify-content:flex-end;gap:2px;text-align:start;border:1px solid rgba(0,0,0,.1);overflow:visible}
+.kswi b{font:800 11px 'Cairo','Archivo',sans-serif}
+.kswi i{font:600 10.5px 'Archivo',sans-serif;font-style:normal;opacity:.85}
+.kdel{position:absolute;top:4px;inset-inline-end:4px;width:19px;height:19px;border-radius:50%;background:rgba(127,127,140,.14);border:0;color:var(--mut);display:grid;place-items:center;font:400 13px/1 system-ui,sans-serif;z-index:2}
+.kdel.in{position:static;top:auto;inset-inline-end:auto;width:16px;height:16px;font-size:11px;margin-inline-start:2px}
+.kfl{display:flex;flex-direction:column;gap:8px}
+.kfrow{position:relative;display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:10px;padding:9px 10px;border:1px solid var(--ln);border-radius:12px;background:var(--bg)}
+.kfname{display:flex;align-items:baseline;gap:7px;min-width:0}
+.kfname b{font-size:19px;line-height:1;color:var(--fg)}
+.kfname span{font-size:11.5px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kfsample{font-size:14px;color:var(--fg);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kflk{font-size:10.5px;color:var(--red);text-decoration:none;white-space:nowrap;max-width:92px;overflow:hidden;text-overflow:ellipsis;direction:ltr}
+.kcp{position:relative;padding:9px 10px;border:1px solid var(--ln);border-radius:12px;background:var(--bg);margin-bottom:8px}
+.kcp b{display:block;font:800 10.5px 'Archivo',sans-serif;letter-spacing:.1em;text-transform:uppercase;color:var(--mut);margin-bottom:4px}
+.kcp p{margin:0;font-size:13.5px;line-height:1.5;color:var(--fg);white-space:pre-wrap}
+.kmini{margin-top:6px;font:700 11px 'Cairo','Archivo',sans-serif;color:var(--red)}
+.klinks{display:flex;flex-wrap:wrap;gap:8px}
+.klk{display:inline-flex;align-items:center;gap:7px;padding:7px 11px;border-radius:999px;border:1px solid var(--ln);background:var(--bg);text-decoration:none;color:var(--fg);font:700 12.5px 'Cairo','Archivo',sans-serif}
+.klk i{font-style:normal;font-weight:500;font-size:11px;color:var(--mut);direction:ltr}
+.knotes{display:flex;flex-direction:column;gap:8px;margin-bottom:8px}
+.knote{padding:9px 10px;border:1px solid var(--ln);border-radius:12px;background:var(--bg)}
+.knote p{margin:0 0 4px;font-size:13px;line-height:1.5;color:var(--fg);white-space:pre-wrap}
+.knote small{display:flex;align-items:center;gap:4px;font-size:10.5px;color:var(--mut)}
+.kaddrow{display:flex;gap:8px;align-items:stretch}
+.kaddrow input{flex:1;min-width:0}
+.kaddrow .btn{flex:none;padding:0 16px;font-size:13px}
+.kfoot{margin:12px 0 0;font-size:11px;line-height:1.5;color:var(--mut)}
+.kfoot b{color:var(--fg);font-weight:800}
+.kmsg{min-height:1.1em;margin:8px 0 0;font-size:12px;color:var(--red)}
+.kform{margin-top:10px;padding:10px;border:1px dashed var(--ln);border-radius:12px;background:var(--bg)}
+.kform .two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.kform .fld{margin-bottom:8px}
+.kform .acts{margin-top:2px;gap:8px}
+.kform .acts .btn{flex:1}
+.kform input[type=color]{padding:4px;height:44px;cursor:pointer}
+.pk .kav{width:26px;height:26px;border-radius:8px;object-fit:contain;background:#fff;padding:2px;flex:none}
+.pk>span>small{display:block;font-weight:400;font-size:10.5px;color:var(--mut)}
+.ncl{display:inline-flex;align-items:center;gap:5px;background:rgba(0,0,0,.1);border-radius:7px;padding:2px 7px 2px 3px;cursor:pointer}
+.ncl img{width:16px;height:16px;border-radius:4px;object-fit:contain;background:#fff;flex:none}
+.ncl i{width:16px;height:16px;border-radius:4px;background:rgba(0,0,0,.16);display:grid;place-items:center;font:800 9px 'Archivo',sans-serif;font-style:normal;flex:none}
+html[data-theme=dark] .ncl{background:rgba(255,255,255,.1)}
+html[data-theme=dark] .ncl i{background:rgba(255,255,255,.16)}

@@ -8,7 +8,7 @@
   var realLS = window.localStorage, LS = realLS;
   /* in-memory stand-in for localStorage: the tryout demo never touches saved data or the real session */
   function memLS() { var d = {}; return { getItem: function (k) { return Object.prototype.hasOwnProperty.call(d, k) ? d[k] : null; }, setItem: function (k, v) { d[k] = String(v); }, removeItem: function (k) { delete d[k]; }, key: function (i) { return Object.keys(d)[i] || null; }, get length() { return Object.keys(d).length; } }; }
-  var TABLES = ['client_materials', 'attendance_required', 'chat_messages', 'tasks', 'task_comments', 'leaves', 'resignations', 'clients', 'attendance', 'notifications', 'decisions', 'task_ack', 'stars', 'broadcasts', 'expenses', 'assets', 'client_members', 'client_notes', 'invoices', 'retainers', 'time_entries', 'content_items', 'meeting_notes', 'payroll'];
+  var TABLES = ['client_identity', 'client_materials', 'attendance_required', 'chat_messages', 'tasks', 'task_comments', 'leaves', 'resignations', 'clients', 'attendance', 'notifications', 'decisions', 'task_ack', 'stars', 'broadcasts', 'expenses', 'assets', 'client_members', 'client_notes', 'invoices', 'retainers', 'time_entries', 'content_items', 'meeting_notes', 'payroll'];
   var me = null; // current profile {id,email,name,role}
 
   function uid() { return (crypto.randomUUID ? crypto.randomUUID() : 'id' + Date.now() + Math.random().toString(16).slice(2)); }
@@ -137,6 +137,17 @@
           ];
           if (first && first.id !== zahra.id) mats.push({ id: uid(), client_id: first.id, user_id: boss.id, kind: 'link', title: SL('Menu photos', 'صور المنيو'), url: 'https://drive.google.com/drive/folders/1MenuPhotos', created_at: ago2(2) });
           demo.saveT('client_materials', mats);
+          demo.saveT('client_identity', [
+            { id: uid(), client_id: zahra.id, created_by: boss.id, kind: 'palette', title: SL('Primary', 'الأساسي'), body: '#0F5C4A', sort: 0, created_at: ago2(9) },
+            { id: uid(), client_id: zahra.id, created_by: boss.id, kind: 'palette', title: SL('Accent', 'الثانوي'), body: '#C9A227', sort: 1, created_at: ago2(9) },
+            { id: uid(), client_id: zahra.id, created_by: boss.id, kind: 'palette', title: SL('Ink', 'النصوص'), body: '#12211D', sort: 2, created_at: ago2(9) },
+            { id: uid(), client_id: zahra.id, created_by: boss.id, kind: 'font', title: 'Cairo', url: 'https://fonts.googleapis.com/css2?family=Cairo:wght@400;700&display=swap', sort: 3, created_at: ago2(9) },
+            { id: uid(), client_id: zahra.id, created_by: boss.id, kind: 'font', title: 'Lalezar', url: 'https://fonts.googleapis.com/css2?family=Lalezar&display=swap', sort: 4, created_at: ago2(9) },
+            { id: uid(), client_id: zahra.id, created_by: boss.id, kind: 'copy', title: SL('Tagline', 'الشعار'), body: SL('A calmer kind of dentist.', 'عيادة أهدى.'), sort: 5, created_at: ago2(9) },
+            { id: uid(), client_id: zahra.id, created_by: boss.id, kind: 'copy', title: SL('Tone', 'نبرة الكلام'), body: SL('Warm, short sentences, no exclamation marks, always Dr. Zahra.', 'دافي، جمل قصيرة، بدون علامات تعجب، دايماً د. زهرة.'), sort: 6, created_at: ago2(9) },
+            { id: uid(), client_id: zahra.id, created_by: boss.id, kind: 'link', title: SL('Website', 'الموقع'), url: 'https://zahra-dental.example.com', sort: 7, created_at: ago2(9) },
+            { id: uid(), client_id: zahra.id, created_by: boss.id, kind: 'note', body: SL('Never crop the logo. Site photos are daylight, never flash.', 'اللوجو ميتقصش أبداً. صور الموقع نهار، بدون فلاش.'), sort: 8, created_at: ago2(8) }
+          ]);
         })();
         var nour = cs.filter(function (c) { return c.name === SL('Nour Bakery', 'مخبز نور'); })[0], atlas = cs.filter(function (c) { return c.name === SL('Atlas Fitness', 'أطلس فيتنس'); })[0];
         var cm = function (c, u) { return { id: uid(), client_id: c.id, user_id: u.id, created_at: ago(5) }; };
@@ -485,7 +496,7 @@
     },
     usage: async function () {   // admins only: { files_bytes, files_count, db_bytes }
       if (live) return api('/rest/v1/rpc/usage_stats', { method: 'POST', body: {} });
-      var mats = demo.t('client_materials'), fb = 0, fc = 0; mats.forEach(function (m) { if (m.path) { fb += Number(m.bytes) || 0; fc++; } });
+      var mats = demo.t('client_materials').concat(demo.t('client_identity') || []), fb = 0, fc = 0; mats.forEach(function (m) { if (m.path) { fb += Number(m.bytes) || 0; fc++; } });
       return { files_bytes: fb, files_count: fc, db_bytes: 9 * 1048576 };
     },
     files: {
@@ -538,7 +549,7 @@
     },
     insert: async function (t, row) {
       row = Object.assign({}, row);
-      if (t === 'clients' || t === 'tasks') row.created_by = me.id; else if (['notifications', 'chat_messages', 'decisions', 'stars', 'broadcasts', 'client_members', 'retainers', 'payroll', 'attendance_required', 'teams', 'staff_notes', 'point_rules', 'point_entries'].indexOf(t) < 0) row.user_id = me.id;
+      if (t === 'clients' || t === 'tasks' || t === 'client_identity') row.created_by = me.id; else if (['notifications', 'chat_messages', 'decisions', 'stars', 'broadcasts', 'client_members', 'retainers', 'payroll', 'attendance_required', 'teams', 'staff_notes', 'point_rules', 'point_entries'].indexOf(t) < 0) row.user_id = me.id;
       if (live) return remote.insert(t, row);
       row.id = uid(); row.created_at = now(); if (t === 'tasks') { row.updated_at = row.created_at; row.due_date = dDueDateOf(row); } if (t === 'attendance') { row.check_in = row.created_at; row.check_out = null; }
       var rows = demo.t(t); rows.push(row); demo.saveT(t, rows); return row;

@@ -4,7 +4,7 @@
   var T = function (k) { return I18N.t(k); };
   var CFG = window.CRM_CONFIG || {};
   /* build number: bump together with the ?v= refs in index.html and the cache name in sw.js */
-  var BUILD = '140';
+  var BUILD = '141';
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   var ORDER = ['home', 'tasks', 'attend', 'leaves', 'clients', 'materials', 'inbox', 'chat', 'expenses', 'salary', 'points', 'assets', 'resign', 'me'];
   /* wheel order: Home sits in the middle, next pages go right, previous pages go left */
@@ -294,6 +294,8 @@
     var names = ['tasks', 'task_comments', 'attendance', 'notifications', 'decisions', 'task_ack', 'stars', 'broadcasts', 'broadcast_acks', 'leaves', 'resignations', 'clients', 'expenses', 'assets', 'client_members', 'client_notes', 'invoices', 'retainers', 'time_entries', 'content_items', 'meeting_notes', 'payroll', 'client_materials', 'chat_messages', 'account_requests', 'activity_log', 'attendance_required'];
     var res = await Promise.all(names.map(function (n) { return Store.list(n).catch(function (e) { if (n === 'broadcast_acks' || n === 'client_notes' || n === 'invoices' || n === 'retainers' || n === 'time_entries' || n === 'content_items' || n === 'meeting_notes' || n === 'payroll' || n === 'client_materials' || n === 'chat_messages' || n === 'account_requests' || n === 'activity_log') return []; throw e; }); }));
     names.forEach(function (n, i) { D[n] = res[i]; });
+    try { D.client_identity = await Store.list('client_identity'); KIT_LIVE = true; } catch (e) { D.client_identity = []; KIT_LIVE = false; }
+    await matSign((D.client_identity || []).filter(function (r) { return r.path && /^image\//.test(String(r.mime || '')); }));
     try { D.teams = await Store.list('teams'); TEAMS_LIVE = true; } catch (e) { D.teams = []; TEAMS_LIVE = false; }
     try { D.staff_notes = await Store.list('staff_notes'); NOTES_LIVE = true; } catch (e) { D.staff_notes = []; NOTES_LIVE = false; }
     SQL16 = await Store.probeCol('tasks', 'drive_link');
@@ -532,7 +534,7 @@ function teamsSheet() {
     var h = '<h1>' + T('tasks') + '</h1>' + scopeBar() + chipBar('tasks', ['todo', 'in_progress', 'done'], 'st.');
     h += viewBar();
     if (filters.view === 'deadlines') return h + deadlines(rows);
-    h += rows.length ? '<div class="board">' + rows.map(function (t, k) { var late = isLate(t), soon = isSoon(t); return '<button class="item note ' + (late ? 'nr' : t.status === 'done' ? 'ng' : t.status === 'in_progress' ? 'nb2' : 'ny') + '" data-task="' + t.id + '"><div class="t">' + esc(t.title) + '</div>' + (t.description ? '<p class="nd">' + esc(String(t.description).slice(0, 70)) + '</p>' : '') + '<div class="m">' + pill(t.status, T('st.' + t.status)) + (t.points_value != null ? '<span class="pill pnum" dir="ltr">+' + Number(t.points_value) + '</span>' : '') + (late ? pill('urgent', T('overdue')) : soon ? pill('high', T('soon')) : '') + (t.due_date ? '<span>' + I18N.date(t.due_date) + '</span>' : '') + ckChip(t) + '</div>' + (t.client_id || (isMgr() && scope === 'all' && t.assigned_to) ? '<div class="nf">' + (t.client_id ? '<span class="ncl">' + esc(clientName(t.client_id)) + '</span>' : '') + (isMgr() && scope === 'all' && t.assigned_to ? '<span>' + esc((nameOf(t.assigned_to) || '').split(' ')[0]) + '</span>' : '') + '</div>' : '') + '</button>'; }).join('') + '</div>' : EMPTY();
+    h += rows.length ? '<div class="board">' + rows.map(function (t, k) { var late = isLate(t), soon = isSoon(t); return '<button class="item note ' + (late ? 'nr' : t.status === 'done' ? 'ng' : t.status === 'in_progress' ? 'nb2' : 'ny') + '" data-task="' + t.id + '"><div class="t">' + esc(t.title) + '</div>' + (t.description ? '<p class="nd">' + esc(String(t.description).slice(0, 70)) + '</p>' : '') + '<div class="m">' + pill(t.status, T('st.' + t.status)) + (t.points_value != null ? '<span class="pill pnum" dir="ltr">+' + Number(t.points_value) + '</span>' : '') + (late ? pill('urgent', T('overdue')) : soon ? pill('high', T('soon')) : '') + (t.due_date ? '<span>' + I18N.date(t.due_date) + '</span>' : '') + ckChip(t) + '</div>' + (t.client_id || (isMgr() && scope === 'all' && t.assigned_to) ? '<div class="nf">' + (t.client_id ? clientChip(t.client_id) : '') + (isMgr() && scope === 'all' && t.assigned_to ? '<span>' + esc((nameOf(t.assigned_to) || '').split(' ')[0]) + '</span>' : '') + '</div>' : '') + '</button>'; }).join('') + '</div>' : EMPTY();
     if (me.role === 'admin' && D.tasks.length) h += '<div class="acts" style="margin-top:18px"><button class="btn ghost danger" data-act="clr:tasks">' + L('Clear all tasks', 'مسح كل الـ Tasks') + '</button></div>';
     return h;
   };
@@ -720,12 +722,212 @@ V.attend = function () {
   function meterHtml() {
     var C = window.CRM_CONFIG || {};
     if (!USAGE) return '<div id="umeter" class="umeter"></div>';
-    return '<div id="umeter" class="umeter">' + meterRow(L('File storage', 'مساحة الملفات'), USAGE.files_bytes, C.storageLimitMB || 1024) + meterRow(L('Database', 'قاعدة البيانات'), USAGE.db_bytes, C.dbLimitMB || 500) + '<p class="sub umnote">' + L('Free plan limits. Used space is counted from what is really stored.', 'حدود الباقة المجانية. المساحة المستخدمة محسوبة من الملفات الفعلية.') + '</p></div>';
+    return '<div id="umeter" class="umeter">' + meterRow(L('Client identity', 'هوية العملاء'), USAGE.files_bytes, C.storageLimitMB || 1024) + meterRow(L('Database', 'قاعدة البيانات'), USAGE.db_bytes, C.dbLimitMB || 500) + '<p class="sub umnote">' + L('The 1 GB is for client identity only: logos, colours, fonts and copy. Photos, videos and everything else stay as links. Used space is counted from what is really stored.', 'الجيجا لهوية العملاء بس: لوجوهات وألوان وفونتات ونصوص. الصور والفيديوهات وأي حاجة تانية بتفضل روابط. المساحة المستخدمة محسوبة من الملفات الفعلية.') + '</p></div>';
   }
   function meterLoad(force) {
     if (!force && USAGE && Date.now() - USAGE.t < 30000) return;
     Store.usage().then(function (u) { USAGE = u; USAGE.t = Date.now(); var el = $('#umeter'); if (el) el.outerHTML = meterHtml(); }).catch(function () {});
   }
+  var KIT_LIVE = true;
+  /* ---------- client identity kit: logo, colours, fonts, copy, page links and an open note (v141) ---------- */
+  var KIT = { cid: null, opts: {}, open: {}, add: null, msg: '', uAsk: 0 };
+  var KITMAX = 8 * 1048576;   /* one identity file, 8 MB: a logo or a font, never a photo or a video */
+  var KITMIME = /^(image\/(png|jpeg|webp|svg\+xml|gif)|font\/(woff2|woff|ttf|otf|sfnt)|application\/(font-woff|x-font-ttf|x-font-otf|vnd\.ms-fontobject))$/;
+  var KITFONTS = {};
+  function kitRows(cid, kind) {
+    return (D.client_identity || []).filter(function (r) { return r.client_id === cid && (!kind || r.kind === kind); })
+      .sort(function (a, b) { return (Number(a.sort) || 0) - (Number(b.sort) || 0) || String(a.created_at || '').localeCompare(String(b.created_at || '')); });
+  }
+  function kitLogoUrl(cid) {
+    var r = kitRows(cid, 'logo')[0]; if (!r) return '';
+    if (r.path) { var s = SIGN[r.path]; return s && s.exp > Date.now() ? s.url : ''; }
+    return r.url || '';
+  }
+  function kitInitial(cid) { var c = D.clients.filter(function (x) { return x.id === cid; })[0]; return String((c && c.name) || '?').trim().charAt(0).toUpperCase(); }
+  function kitHost(u) { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return String(u || '').replace(/^https?:\/\//, '').slice(0, 30); } }
+  function kitInk(hex) {
+    var h = String(hex || '').replace('#', ''); if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+    if (!/^[0-9a-f]{6}$/i.test(h)) return '#ffffff';
+    var r = parseInt(h.slice(0, 2), 16), g = parseInt(h.slice(2, 4), 16), b = parseInt(h.slice(4, 6), 16);
+    return (0.299 * r + 0.587 * g + 0.114 * b) > 150 ? '#141414' : '#ffffff';
+  }
+  function kitSpace() {
+    var C = window.CRM_CONFIG || {}, lim = (Number(C.storageLimitMB) || 1024) * 1048576;
+    if (!USAGE) return null;
+    var used = Number(USAGE.files_bytes) || 0;
+    return { used: used, limit: lim, left: Math.max(0, lim - used) };
+  }
+  function kitSummary(cid) {
+    var p = kitRows(cid, 'palette').length, ft = kitRows(cid, 'font').length, cp = kitRows(cid, 'copy').length,
+      lk = kitRows(cid, 'link').length + socialsOf(cid).length, nt = kitRows(cid, 'note').length, lg = kitRows(cid, 'logo').length;
+    var bits = [];
+    if (p) bits.push(p + ' ' + L(p === 1 ? 'colour' : 'colours', 'لون'));
+    if (ft) bits.push(ft + ' ' + L(ft === 1 ? 'font' : 'fonts', 'فونت'));
+    if (cp) bits.push(cp + ' ' + L('text', 'نص'));
+    if (lk) bits.push(lk + ' ' + L('link', 'رابط'));
+    if (nt) bits.push(nt + ' ' + L('note', 'ملاحظة'));
+    if (!lg && !bits.length) return L('Nothing added yet', 'لسه مفيش حاجة');
+    return (lg ? L('Logo', 'لوجو') + (bits.length ? ' · ' : '') : '') + bits.join(' · ');
+  }
+  function kitFonts(cid) {
+    kitRows(cid, 'font').forEach(function (r) {
+      var u = r.url || '';
+      if (!/^https:\/\/fonts\.googleapis\.com\//i.test(u) || KITFONTS[u]) return;
+      KITFONTS[u] = 1; var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = u; document.head.appendChild(l);
+    });
+  }
+  function clientChip(cid) {
+    var lg = kitLogoUrl(cid);
+    return '<span class="ncl" data-client="' + cid + '">' + (lg ? '<img src="' + esc(lg) + '" alt="" referrerpolicy="no-referrer">' : '<i>' + esc(kitInitial(cid)) + '</i>') + esc(clientName(cid)) + '</span>';
+  }
+  function kitAddForm(kind) {
+    var h = '<div class="kform"><div class="ksh"><h4>' + (kind === 'logo' ? L('Add the logo', 'ضيف اللوجو') : kind === 'palette' ? L('Add a colour', 'ضيف لون') : kind === 'font' ? L('Add a font', 'ضيف فونت') : kind === 'copy' ? L('Add text', 'ضيف نص') : L('Add a link', 'ضيف رابط')) + '</h4></div>';
+    if (kind === 'logo') h += '<label class="fld"><span>' + L('File (PNG, JPG, WebP or SVG, up to 8 MB)', 'ملف (PNG أو JPG أو WebP أو SVG، لحد 8 ميجا)') + '</span><input id="kfile" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml,image/gif"></label><label class="fld"><span>' + L('or a link to the logo', 'أو لينك اللوجو') + '</span><input id="kurl" dir="ltr" inputmode="url" placeholder="https://"></label>';
+    if (kind === 'palette') h += '<div class="two"><label class="fld"><span>' + L('Name', 'الاسم') + '</span><input id="kname" maxlength="24" placeholder="' + L('Primary', 'الأساسي') + '"></label><label class="fld"><span>' + L('Colour', 'اللون') + '</span><input id="kcolor" type="color" value="#E11827"></label></div><label class="fld"><span>' + L('Hex code', 'كود اللون') + '</span><input id="khex" dir="ltr" maxlength="7" placeholder="#E11827" value="#E11827"></label>';
+    if (kind === 'font') h += '<label class="fld"><span>' + L('Font name', 'اسم الفونت') + '</span><input id="kname" maxlength="60" placeholder="Cairo"></label><label class="fld"><span>' + L('Google Fonts link (so it shows up for everyone)', 'لينك جوجل فونتس (عشان يبان لكل الفريق)') + '</span><input id="kurl" dir="ltr" inputmode="url" placeholder="https://fonts.googleapis.com/css2?family=Cairo"></label><label class="fld"><span>' + L('or the font file (WOFF2, WOFF, TTF, OTF)', 'أو ملف الفونت (WOFF2، WOFF، TTF، OTF)') + '</span><input id="kfile" type="file" accept=".woff2,.woff,.ttf,.otf,font/woff2,font/woff,font/ttf,font/otf"></label>';
+    if (kind === 'copy') h += '<label class="fld"><span>' + L('What it is', 'ده إيه') + '</span><input id="kname" maxlength="40" placeholder="' + L('Tagline', 'الشعار') + '"></label><label class="fld"><span>' + L('The words', 'الكلام') + '</span><textarea id="kbody" maxlength="2000"></textarea></label>';
+    if (kind === 'link') h += '<label class="fld"><span>' + L('Name', 'الاسم') + '</span><input id="kname" maxlength="40" placeholder="' + L('Website', 'الموقع') + '"></label><label class="fld"><span>' + L('Link', 'اللينك') + '</span><input id="kurl" dir="ltr" inputmode="url" placeholder="https://"></label>';
+    h += '<p class="kmsg" id="kmsg">' + esc(KIT.msg || '') + '</p><div class="acts"><button type="button" class="btn" data-ksave="' + kind + '">' + T('save') + '</button><button type="button" class="btn ghost" data-kcancel="1">' + T('cancel') + '</button></div></div>';
+    return h;
+  }
+  function kitHtml(cid, opts) {
+    opts = opts || {};
+    var ed = !!opts.editable && isMgr();
+    var c = D.clients.filter(function (x) { return x.id === cid; })[0]; if (!c) return '';
+    var lg = kitLogoUrl(cid), logo = kitRows(cid, 'logo')[0];
+    var pal = kitRows(cid, 'palette'), fonts = kitRows(cid, 'font'), copy = kitRows(cid, 'copy'), links = kitRows(cid, 'link'), notes = kitRows(cid, 'note'), pages = socialsOf(cid);
+    var open = KIT.open[cid] !== false;
+    var sec = function (title, addKind, body) {
+      return '<div class="ksec"><div class="ksh"><h4>' + title + '</h4>' + (addKind && ed ? '<button type="button" class="kadd" data-kadd="' + addKind + '" aria-label="' + L('Add', 'ضيف') + '">+</button>' : '') + '</div>' + body + '</div>';
+    };
+    var h = '<section class="kit" data-kit="' + cid + '">' +
+      '<button type="button" class="kh" data-kittog="' + cid + '"><span class="klogo">' + (lg ? '<img src="' + esc(lg) + '" alt="" referrerpolicy="no-referrer">' : '<i>' + esc(kitInitial(cid)) + '</i>') + '</span><span class="kt"><b>' + L('Client identity', 'هوية العميل') + '</b><small>' + esc(kitSummary(cid)) + '</small></span><span class="kx" aria-hidden="true">' + (open ? '−' : '+') + '</span></button>' +
+      '<div class="kb"' + (open ? '' : ' hidden') + '>';
+    h += sec(L('Logo', 'اللوجو'), 'logo', lg
+      ? '<div class="kplate"><img src="' + esc(lg) + '" alt="' + esc(c.name) + '" referrerpolicy="no-referrer">' + (ed && logo ? '<span class="kdel" data-kdel="' + logo.id + '">×</span>' : '') + '</div>'
+      : '<p class="knone">' + L('No logo yet.', 'مفيش لوجو لسه.') + '</p>');
+    h += sec(L('Colours', 'الألوان'), 'palette', pal.length ? '<div class="ksw">' + pal.map(function (r) {
+      var hex = String(r.body || '').trim();
+      return '<button type="button" class="kswi" data-kcopy="' + esc(hex) + '" style="background:' + esc(hex) + ';color:' + kitInk(hex) + '"><b>' + esc(r.title || '') + '</b><i dir="ltr">' + esc(hex) + '</i>' + (ed ? '<span class="kdel" data-kdel="' + r.id + '">×</span>' : '') + '</button>';
+    }).join('') + '</div>' : '<p class="knone">' + L('No colours yet.', 'مفيش ألوان لسه.') + '</p>');
+    h += sec(L('Fonts', 'الفونتات'), 'font', fonts.length ? '<div class="kfl">' + fonts.map(function (r) {
+      var fam = String(r.title || '').trim() || 'Font';
+      var st = "font-family:'" + fam.replace(/['"\\]/g, '') + "',Cairo,sans-serif";
+      var lk = r.url ? '<a class="kflk" href="' + esc(r.url) + '" target="_blank" rel="noopener noreferrer">' + esc(kitHost(r.url)) + ' ↗</a>' : (r.path ? '<span class="kflk">' + L('file', 'ملف') + '</span>' : '');
+      return '<div class="kfrow"><div class="kfname"><b style="' + st + '">Aa</b><span>' + esc(fam) + '</span></div><div class="kfsample" style="' + st + '">' + esc(L('The quick brown fox', 'أبجد هوز حطي كلمن')) + '</div>' + lk + (ed ? '<span class="kdel" data-kdel="' + r.id + '">×</span>' : '') + '</div>';
+    }).join('') + '</div>' : '<p class="knone">' + L('No fonts yet.', 'مفيش فونتات لسه.') + '</p>');
+    h += sec(L('Text we use for them', 'النصوص بتاعتهم'), 'copy', copy.length ? copy.map(function (r) {
+      return '<div class="kcp"><b>' + esc(r.title || L('Text', 'نص')) + '</b><p>' + esc(r.body || '') + '</p><button type="button" class="kmini" data-kcopy="' + esc(String(r.body || '')) + '">' + L('Copy', 'انسخ') + '</button>' + (ed ? '<span class="kdel" data-kdel="' + r.id + '">×</span>' : '') + '</div>';
+    }).join('') : '<p class="knone">' + L('No text yet.', 'مفيش نصوص لسه.') + '</p>');
+    var lks = pages.map(function (m) { return { id: m.id, url: m.url, title: m.title, social: 1 }; }).concat(links.map(function (r) { return { id: r.id, url: r.url, title: r.title, social: 0 }; }));
+    h += sec(L('Their pages', 'صفحاتهم'), 'link', lks.length ? '<div class="klinks">' + lks.map(function (r) {
+      var k = String(r.title || '').toLowerCase();
+      return '<a class="klk" href="' + esc(r.url) + '" target="_blank" rel="noopener noreferrer">' + (PLAT[k] ? platIcon(k) : '') + '<span>' + esc(r.title || kitHost(r.url)) + '</span><i dir="ltr">' + esc(kitHost(r.url)) + '</i>' + (!r.social && ed ? '<span class="kdel in" data-kdel="' + r.id + '">×</span>' : '') + '</a>';
+    }).join('') + '</div>' : '<p class="knone">' + L('No links yet.', 'مفيش روابط لسه.') + '</p>');
+    h += sec(L('Notes from the team', 'ملاحظات الفريق'), '', (notes.length ? '<div class="knotes">' + notes.map(function (r) {
+      return '<div class="knote"><p>' + esc(r.body || '') + '</p><small>' + esc(nameOf(r.created_by)) + ' · ' + I18N.ago(r.created_at) + (ed || r.created_by === me.id ? ' <span class="kdel in" data-kdel="' + r.id + '">×</span>' : '') + '</small></div>';
+    }).join('') + '</div>' : '') +
+      '<div class="kaddrow"><input id="knote" maxlength="600" placeholder="' + L('Anything else the team should know', 'أي حاجة تانية الفريق يعرفها') + '"><button type="button" class="btn" data-knote="1">' + T('save') + '</button></div>');
+    if (ed && KIT.add && KIT.add.cid === cid) h += kitAddForm(KIT.add.kind);
+    var sp = kitSpace();
+    h += '<p class="kfoot">' + L('The 1 GB is for client identity only: logos, colours, fonts and copy. Photos, videos and everything else stay as links.', 'الجيجا دي لهوية العملاء بس: لوجوهات وألوان وفونتات ونصوص. الصور والفيديوهات وأي حاجة تانية بتفضل روابط.') + (sp ? ' <b dir="ltr">' + fmtB(sp.left) + '</b> ' + L('free', 'فاضي') : '') + '</p>';
+    h += '</div></section>';
+    return h;
+  }
+  function kitMount(cid, opts) {
+    var host = $('#kitwrap'); if (!host) return;
+    KIT.cid = cid; KIT.opts = opts || {};
+    if (!cid) { host.hidden = true; host.innerHTML = ''; return; }
+    host.hidden = false;
+    host.innerHTML = kitHtml(cid, KIT.opts);
+    bindKit(cid, KIT.opts);
+    kitFonts(cid);
+    if (!USAGE && !KIT.uAsk) { KIT.uAsk = 1; Store.usage().then(function (u) { USAGE = u; USAGE.t = Date.now(); if (KIT.cid) kitMount(KIT.cid, KIT.opts); }).catch(function () {}); }
+  }
+  function bindKit(cid, opts) {
+    var host = $('#kitwrap'); if (!host) return;
+    host.onclick = function (e) {
+      var del = e.target.closest('[data-kdel]'), add = e.target.closest('[data-kadd]'), tog = e.target.closest('[data-kittog]'),
+        cp = e.target.closest('[data-kcopy]'), sv = e.target.closest('[data-ksave]'), cn = e.target.closest('[data-kcancel]'), nt = e.target.closest('[data-knote]');
+      if (del) { e.preventDefault(); e.stopPropagation(); return kitDel(cid, del.dataset.kdel, opts); }
+      if (add) { e.preventDefault(); KIT.add = { cid: cid, kind: add.dataset.kadd }; KIT.msg = ''; return kitMount(cid, opts); }
+      if (tog) { e.preventDefault(); KIT.open[cid] = KIT.open[cid] === false; return kitMount(cid, opts); }
+      if (cp) { e.preventDefault(); return kitCopy(cp.dataset.kcopy); }
+      if (sv) { e.preventDefault(); return kitSave(cid, sv.dataset.ksave); }
+      if (cn) { e.preventDefault(); KIT.add = null; KIT.msg = ''; return kitMount(cid, opts); }
+      if (nt) { e.preventDefault(); return kitNote(cid); }
+    };
+    var hex = $('#khex'), col = $('#kcolor');
+    if (hex && col) {
+      col.oninput = function () { hex.value = String(col.value).toUpperCase(); };
+      hex.oninput = function () { if (/^#[0-9a-f]{6}$/i.test(hex.value.trim())) col.value = hex.value.trim(); };
+    }
+    var kn = $('#knote');
+    if (kn) kn.onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); kitNote(cid); } };
+  }
+  function kitCopy(txt) {
+    var t = String(txt || ''); if (!t) return;
+    var done = function () { toast(L('Copied', 'اتنسخ')); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(done, function () { fallback(); });
+    else fallback();
+    function fallback() { var a = document.createElement('textarea'); a.value = t; a.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(a); a.select(); try { document.execCommand('copy'); done(); } catch (e) {} a.remove(); }
+  }
+  function kitNote(cid) {
+    var el = $('#knote'), v = el ? String(el.value || '').trim() : '';
+    if (!v) { if (el) el.focus(); return; }
+    act(function () { return Store.insert('client_identity', { client_id: cid, kind: 'note', body: v.slice(0, 600), title: '' }); }, 'saved').then(function (ok) { if (ok) { KIT.msg = ''; kitMount(cid, KIT.opts); } });
+  }
+  function kitDel(cid, id, opts) {
+    var r = (D.client_identity || []).filter(function (x) { return x.id === id; })[0]; if (!r) return;
+    act(async function () {
+      await delOk();
+      if (r.path) { try { await Store.files.remove(r.path); } catch (e) {} }
+      await Store.remove('client_identity', id);
+    }, 'saved').then(function (ok) { if (ok) { if (USAGE) USAGE.t = 0; } kitMount(cid, opts || KIT.opts); });
+  }
+  async function kitSave(cid, kind) {
+    if (!KIT_LIVE) { KIT.msg = L('This needs the round21 SQL step first.', 'ده محتاج خطوة الـSQL رقم 21 الأول.'); return kitMount(cid, KIT.opts); }
+    var g = function (id) { var el = $('#' + id); return el ? String(el.value || '').trim() : ''; };
+    var row = { client_id: cid, kind: kind, sort: kitRows(cid).length, title: '' }, file = null, path = null;
+    var u = g('kurl');
+    if (kind === 'logo' || kind === 'font') {
+      var fi = $('#kfile'); file = fi && fi.files ? fi.files[0] : null;
+      if (u && !goodUrl(u)) { KIT.msg = T('a.badurl'); return kitMount(cid, KIT.opts); }
+      if (!file && !u) { KIT.msg = L('Pick a file or paste a link.', 'اختار ملف أو حط رابط.'); return kitMount(cid, KIT.opts); }
+      if (u) row.url = u;
+      row.title = g('kname') || (kind === 'logo' ? L('Logo', 'اللوجو') : '');
+      if (kind === 'font' && !row.title) row.title = u ? kitHost(u) : '';
+      if (file) {
+        if (!KITMIME.test(file.type || '')) { KIT.msg = L('Only images (PNG, JPG, WebP, SVG) and font files (WOFF2, WOFF, TTF, OTF).', 'صور (PNG، JPG، WebP، SVG) وملفات فونت (WOFF2، WOFF، TTF، OTF) بس.'); return kitMount(cid, KIT.opts); }
+        if (file.size > KITMAX) { KIT.msg = L('This file is over 8 MB.', 'الملف أكبر من 8 ميجا.'); return kitMount(cid, KIT.opts); }
+        var sp = kitSpace();
+        if (sp && sp.left < file.size) { KIT.msg = L('Not enough space: ' + fmtB(sp.left) + ' left of ' + fmtB(sp.limit) + '. Delete an old identity file first.', 'المساحة مش كفاية: فاضل ' + fmtB(sp.left) + ' من ' + fmtB(sp.limit) + '. امسح ملف هوية قديم الأول.'); return kitMount(cid, KIT.opts); }
+        var ext = (file.name.match(/\.([A-Za-z0-9]{1,5})$/) || [, (String(file.type).split('/')[1] || 'bin').replace(/[^a-z0-9]/gi, '')])[1].toLowerCase();
+        path = cid + '/' + (crypto.randomUUID ? crypto.randomUUID() : Date.now() + '' + Math.random().toString(16).slice(2)) + '.' + ext;
+        row.path = path; row.mime = file.type; row.bytes = file.size;
+      }
+    } else if (kind === 'palette') {
+      var hx = g('khex').toLowerCase(); if (hx.charAt(0) !== '#') hx = '#' + hx;
+      if (!/^#[0-9a-f]{6}$/.test(hx)) { KIT.msg = L('Pick a colour first.', 'اختار لون الأول.'); return kitMount(cid, KIT.opts); }
+      row.title = g('kname') || L('Colour', 'لون'); row.body = hx;
+    } else if (kind === 'copy') {
+      var bd = g('kbody'); if (!bd) { KIT.msg = L('Write the words first.', 'اكتب الكلام الأول.'); return kitMount(cid, KIT.opts); }
+      row.title = g('kname') || L('Text', 'نص'); row.body = bd;
+    } else if (kind === 'link') {
+      if (!u || !goodUrl(u)) { KIT.msg = T('a.badurl'); return kitMount(cid, KIT.opts); }
+      row.url = u; row.title = g('kname') || kitHost(u);
+    }
+    var oldLogo = kind === 'logo' ? kitRows(cid, 'logo')[0] : null;
+    var ok = await act(async function () {
+      if (file) await Store.files.upload(path, file);
+      try { await Store.insert('client_identity', row); } catch (e) { if (file) { try { await Store.files.remove(path); } catch (e2) {} } throw e; }
+      if (oldLogo) { if (oldLogo.path) { try { await Store.files.remove(oldLogo.path); } catch (e3) {} } await Store.remove('client_identity', oldLogo.id); }
+    }, 'saved');
+    if (ok) { KIT.add = null; KIT.msg = ''; if (USAGE) USAGE.t = 0; }
+    else KIT.msg = L('Could not save. Check the connection and try again.', 'محصلش حفظ. اتأكد من الإنترنت وجرّب تاني.');
+    kitMount(cid, KIT.opts);
+  }
+
   /* ---------- chat: one private thread per employee, shared with the admins ---------- */
   var chatView = null;
   function chatBadge() { return isAdm() ? profiles.filter(function (p) { return p.role !== 'admin'; }).reduce(function (a, p) { return a + chatUnread(p.id); }, 0) : chatUnread(me.id); }
@@ -795,46 +997,26 @@ V.attend = function () {
       };
     });
   }
-  var MAXMB = 50, OKMIME = /^(image\/(jpeg|png|webp|gif|heic|heif)|video\/(mp4|quicktime|webm))$/;
   function matForm(cid) {
     if (!isAdm()) return;
     var cs = D.clients.slice().sort(function (a, b) { return (a.name || '').localeCompare(b.name || ''); });
     if (!cs.length) { toast(L('Add a client first.', 'ضيف عميل الأول.')); return; }
-    openSheet('<h2>' + L('Add material', 'ضيف ملف') + '</h2><label class="fld"><span>' + L('Client', 'العميل') + '</span><select id="mc">' + cs.map(function (c) { return '<option value="' + c.id + '"' + (c.id === cid ? ' selected' : '') + '>' + esc(c.name) + '</option>'; }).join('') + '</select></label>' +
-      '<label class="fld"><span>' + L('Upload a photo or video (up to 50 MB)', 'ارفع صورة أو فيديو (لحد 50 ميجا)') + '</span><input id="mf" type="file" accept="image/*,video/*"></label>' +
-      '<label class="fld"><span>' + L('Or paste a link (Drive, YouTube)', 'أو حط رابط (درايف، يوتيوب)') + '</span><input id="mu" dir="ltr" inputmode="url" placeholder="https://"></label>' +
+    openSheet('<h2>' + L('Add material', 'ضيف ملف') + '</h2><p class="sub">' + L('Files are for the client identity now (logo, fonts) - the 1 GB is kept for that. Photos, videos and everything else go in here as links: Drive, YouTube, any page.', 'الملفات بقت لهوية العميل (لوجو، فونتات) - الجيجا محفوظة لكده. الصور والفيديوهات وأي حاجة تانية بتتحط هنا روابط: درايف، يوتيوب، أي صفحة.') + '</p><label class="fld"><span>' + L('Client', 'العميل') + '</span><select id="mc">' + cs.map(function (c) { return '<option value="' + c.id + '"' + (c.id === cid ? ' selected' : '') + '>' + esc(c.name) + '</option>'; }).join('') + '</select></label>' +
+      '<label class="fld"><span>' + L('Paste a link', 'حط رابط') + '</span><input id="mu" dir="ltr" inputmode="url" placeholder="https://"></label>' +
       '<div class="two"><label class="fld"><span>' + L('Name', 'الاسم') + '</span><input id="mt" maxlength="120"></label><label class="fld" id="mkw"><span>' + L('Type', 'النوع') + '</span><select id="mk"><option value="photo">' + matKindLbl('photo') + '</option><option value="video">' + matKindLbl('video') + '</option><option value="link" selected>' + matKindLbl('link') + '</option></select></label></div>' +
       '<p class="sub" id="mmsg" style="min-height:1.2em"></p><button class="btn big" id="ok">' + T('save') + '</button>');
     matView = null;
     var touched = false; $('#mk').onchange = function () { touched = true; };
     $('#mu').oninput = function () { if (!touched) { var u = $('#mu').value.trim(); if (/^https?:\/\//i.test(u)) $('#mk').value = matGuess(u); } };
-    $('#mf').onchange = function () {
-      var fl = $('#mf').files[0]; if (!fl) return;
-      if (fl.size > MAXMB * 1048576) { $('#mmsg').textContent = L('This file is over 50 MB. Put it on Drive or YouTube and paste the link.', 'الملف أكبر من 50 ميجا. ارفعه على درايف أو يوتيوب وحط الرابط.'); $('#mf').value = ''; return; }
-      if (!OKMIME.test(fl.type || '')) { $('#mmsg').textContent = L('Only photos (JPG, PNG, WebP, GIF, HEIC) and videos (MP4, MOV, WebM).', 'صور (JPG, PNG, WebP, GIF, HEIC) وفيديو (MP4, MOV, WebM) بس.'); $('#mf').value = ''; return; }
-      $('#mmsg').textContent = ''; $('#mk').value = /^video\//.test(fl.type) ? 'video' : 'photo'; touched = true;
-      if (!$('#mt').value) $('#mt').value = fl.name.replace(/\.[^.]+$/, '').slice(0, 120);
-    };
     $('#ok').onclick = async function () {
-      var fl = $('#mf').files[0], u = f('#mu').trim(), t = f('#mt').trim(), k = f('#mk'), c = f('#mc'), btn = $('#ok');
-      if (!fl && !u) { $('#mmsg').textContent = L('Pick a file or paste a link.', 'اختار ملف أو حط رابط.'); return; }
-      var row = { client_id: c, kind: k, title: '' }, path = null;
-      if (fl) {
-        if (fl.size > MAXMB * 1048576 || !OKMIME.test(fl.type || '')) return;
-        var ext = (fl.name.match(/\.([A-Za-z0-9]{1,5})$/) || [, fl.type.split('/')[1] === 'quicktime' ? 'mov' : fl.type.split('/')[1]])[1].toLowerCase();
-        path = c + '/' + (crypto.randomUUID ? crypto.randomUUID() : Date.now() + '' + Math.random().toString(16).slice(2)) + '.' + ext;
-        row.path = path; row.mime = fl.type; row.bytes = fl.size; row.kind = /^video\//.test(fl.type) ? 'video' : 'photo'; row.title = (t || fl.name.replace(/\.[^.]+$/, '') || matKindLbl(row.kind)).slice(0, 120);
-      } else {
-        if (!/^https?:\/\//i.test(u)) u = 'https://' + u;
-        if (!goodUrl(u) || /\s/.test(u)) { toast(T('a.badurl')); return $('#mu').focus(); }
-        row.url = u; row.title = (t || matHost(u) || L('Link', 'رابط')).slice(0, 120);
-      }
-      btn.disabled = true; btn.textContent = fl ? L('Uploading…', 'بيترفع…') : T('save');
-      var ok = await act(async function () {
-        if (fl) await Store.files.upload(path, fl);
-        try { await Store.insert('client_materials', row); } catch (e) { if (fl) { try { await Store.files.remove(path); } catch (e2) {} } throw e; }
-      }, 'saved');
-      if (ok) { if (USAGE) USAGE.t = 0; if (ORDER[cur] !== 'materials') goto(ORDER.indexOf('materials')); matSheet(c); } else { btn.disabled = false; btn.textContent = T('save'); $('#mmsg').textContent = L('Could not save. Check the connection and try again.', 'محصلش حفظ. اتأكد من الإنترنت وجرّب تاني.'); }
+      var u = f('#mu').trim(), t = f('#mt').trim(), k = f('#mk'), c = f('#mc'), btn = $('#ok');
+      if (!u) { $('#mmsg').textContent = L('Paste a link first.', 'حط رابط الأول.'); return; }
+      if (!/^https?:\/\//i.test(u)) u = 'https://' + u;
+      if (!goodUrl(u) || /\s/.test(u)) { toast(T('a.badurl')); return $('#mu').focus(); }
+      var row = { client_id: c, kind: k, title: (t || matHost(u) || L('Link', 'رابط')).slice(0, 120), url: u };
+      btn.disabled = true; btn.textContent = T('save');
+      var ok = await act(function () { return Store.insert('client_materials', row); }, 'saved');
+      if (ok) { if (ORDER[cur] !== 'materials') goto(ORDER.indexOf('materials')); matSheet(c); } else { btn.disabled = false; btn.textContent = T('save'); $('#mmsg').textContent = L('Could not save. Check the connection and try again.', 'محصلش حفظ. اتأكد من الإنترنت وجرّب تاني.'); }
     };
   }
   V.resign = function () {
@@ -1276,6 +1458,7 @@ V.attend = function () {
     if (!isMgr()) return;
     t = t || null;
     var mgr = isMgr(), pv = null;
+    var kitBox = '<div id="kitwrap" hidden></div>';
     var clSel = '<label class="fld"><span>' + T('f.client') + '</span><select id="fcl"><option value="">' + T('none.client') + '</option>' + D.clients.filter(function (c) { return c.status !== 'closed'; }).map(function (c) { return '<option value="' + c.id + '"' + (c.id === (t ? t.client_id : cid0) ? ' selected' : '') + '>' + esc(c.name) + '</option>'; }).join('') + '</select></label>';
     var tl = teamList();
     var who = mgr ? '<label class="fld"><span>' + T('f.assignee') + '</span><select id="fw">' +
@@ -1283,9 +1466,14 @@ V.attend = function () {
       (tl.length ? '<optgroup label="' + L('A team', 'فريق معيّن') + '">' + tl.map(function (x) { return '<option value="t:' + x.id + '"' + (t && t.team_id === x.id ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('') + '</optgroup>' : '') +
       '<optgroup label="' + L('One person', 'شخص واحد') + '">' + profiles.map(function (p) { return '<option value="' + p.id + '"' + ((t ? t.assigned_to : (uid0 || me.id)) === p.id ? ' selected' : '') + '>' + esc(p.name || p.email) + '</option>'; }).join('') + '</optgroup>' +
       '</select></label>' : '';
-    openSheet('<h2>' + T(t ? 'edit' : 'new.task') + '</h2><label class="fld"><span>' + T('f.title') + '</span><input id="ft" value="' + esc(t ? t.title : '') + '"></label>' + who + clSel + '<div class="two"><label class="fld"><span>' + T('f.prio') + '</span><select id="fp">' + options(['low', 'normal', 'high', 'urgent'], 'pr.', t ? t.priority : 'normal') + '</select></label>' +
+    openSheet('<h2>' + T(t ? 'edit' : 'new.task') + '</h2><label class="fld"><span>' + T('f.title') + '</span><input id="ft" value="' + esc(t ? t.title : '') + '"></label>' + who + clSel + kitBox + '<div class="two"><label class="fld"><span>' + T('f.prio') + '</span><select id="fp">' + options(['low', 'normal', 'high', 'urgent'], 'pr.', t ? t.priority : 'normal') + '</select></label>' +
       (PTS_COLS ? '<label class="fld"><span>' + L('Worth (points)', 'قيمة الـ Task (نقاط)') + '</span><input id="fpts" type="number" min="1" max="100" dir="ltr" inputmode="numeric" value="' + (t && t.points_value != null ? Number(t.points_value) : 5) + '"></label>' : '<label class="fld"><span>' + T('f.due') + '</span><input id="fdu" type="date" dir="ltr" value="' + esc(t && t.due_date ? t.due_date : '') + '"></label>') + '</div>' +
       ((PTS_COLS || SQL17) ? '<label class="fld"><span>' + L('How long it gets (the deadline counts from now)', 'المدة (الديدلاين بيتحسب من دلوقتي)') + '</span><div class="row" style="gap:8px"><input id="fduv" type="number" min="0" step="0.5" dir="ltr" inputmode="decimal" style="flex:1" placeholder="' + L('any number', 'أي رقم') + '" value="' + (t && t.estimate_value != null ? Number(t.estimate_value) : '') + '"><select id="fduu" style="flex:0 0 110px"><option value="days"' + (t && t.estimate_unit === 'hours' ? '' : ' selected') + '>' + L('Days', 'أيام') + '</option><option value="hours"' + (t && t.estimate_unit === 'hours' ? ' selected' : '') + '>' + L('Hours', 'ساعات') + '</option></select></div><div class="chips" id="fdays" style="margin-top:8px">' + [['1', L('Tomorrow', 'بكرة')], ['3', L('3 days', '٣ أيام')], ['7', L('A week', 'أسبوع')], ['14', L('Two weeks', 'أسبوعين')]].map(function (d) { return '<button type="button" data-day="' + d[0] + '">' + d[1] + '</button>'; }).join('') + '</div></label>' : '') + '<label class="fld"><span>' + T('f.desc') + '</span><textarea id="fd">' + esc(t ? (t.description || '') : '') + '</textarea></label>' + '<label class="fld"><span>' + L('Drive link', 'لينك الدرايف') + '</span><input id="fdr" dir="ltr" inputmode="url" autocomplete="off" placeholder="https://drive.google.com/..." value="' + esc(t && t.drive_link ? t.drive_link : '') + '"></label>' + (t ? '' : voiceBox('vb1')) + '<button class="btn big" id="ok">' + T(t ? 'save' : 'send') + '</button>');
+    (function () {
+      var fcl = $('#fcl'); if (!fcl) return;
+      fcl.onchange = function () { KIT.add = null; KIT.msg = ''; kitMount(fcl.value, { editable: true }); };
+      if (fcl.value) kitMount(fcl.value, { editable: true });
+    })();
     if (!t) bindVoice('vb1', function (r) { pv = r; });
     [].slice.call(document.querySelectorAll('#fdays [data-day]')).forEach(function (b) {
       b.onclick = function () {
@@ -1451,7 +1639,7 @@ V.attend = function () {
     var canSt = isMgr() || t.assigned_to === me.id || t.created_by === me.id;
     var members = profiles.filter(function (p) { return p.id !== t.created_by; });
     var team = t.team ? '<div class="ack">' + members.map(function (p) { return '<span class="' + (acked(t, p.id) ? 'y' : '') + '">' + (acked(t, p.id) ? '✓ ' : '') + esc(p.name || p.email) + '</span>'; }).join('') + '</div>' + (t.created_by !== me.id && !acked(t, me.id) ? '<button class="btn ok" id="ack" style="width:100%;margin-bottom:10px">' + T('ack.mine') + '</button>' : '') : '';
-    openSheet('<h2>' + esc(t.title) + '</h2><div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">' + (t.client_id ? '<button class="pill" data-client="' + t.client_id + '">' + esc(clientName(t.client_id)) + '</button>' : '') + (t.team ? '<span class="pill">' + (t.team_id ? esc(teamLabel(t.team_id)) : T('whole')) + '</span>' : '') + (t.drive_link ? '<a class="pill" href="' + esc(t.drive_link) + '" target="_blank" rel="noopener">Drive ↗</a>' : '') + (t.estimate_value != null ? '<span class="pill">' + esc(String(t.estimate_value)) + ' ' + (t.estimate_unit === 'hours' ? L('h', 'ساعة') : L('d', 'يوم')) + '</span>' : '') + (t.due_time ? '<span class="pill" dir="ltr">' + esc(String(t.due_time).slice(0, 5)) + '</span>' : '') + pill(t.status, T('st.' + t.status)) + pill(t.priority, T('pr.' + t.priority)) + (isLate(t) ? pill('urgent', T('overdue')) : '') + '</div><p style="color:var(--ash)">' + T('from.admin') + ': ' + esc(nameOf(t.created_by)) + ' · ' + (t.team ? T('whole') : t.assigned_to ? T('to') + ': ' + esc(nameOf(t.assigned_to)) : '') + (t.due_date ? ' · ' + I18N.date(t.due_date) : '') + '</p><p>' + esc(t.description) + '</p>' + team + checklistBlock(t, canSt) + linksBlock(t, canSt) +
+    openSheet('<h2>' + esc(t.title) + '</h2><div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">' + (t.client_id ? '<button class="pk on" data-client="' + t.client_id + '">' + (kitLogoUrl(t.client_id) ? '<img class="kav" src="' + esc(kitLogoUrl(t.client_id)) + '" alt="" referrerpolicy="no-referrer">' : '<b>' + esc(kitInitial(t.client_id)) + '</b>') + '<span>' + esc(clientName(t.client_id)) + '<small>' + esc(kitSummary(t.client_id)) + '</small></span></button>' : '') + (t.team ? '<span class="pill">' + (t.team_id ? esc(teamLabel(t.team_id)) : T('whole')) + '</span>' : '') + (t.drive_link ? '<a class="pill" href="' + esc(t.drive_link) + '" target="_blank" rel="noopener">Drive ↗</a>' : '') + (t.estimate_value != null ? '<span class="pill">' + esc(String(t.estimate_value)) + ' ' + (t.estimate_unit === 'hours' ? L('h', 'ساعة') : L('d', 'يوم')) + '</span>' : '') + (t.due_time ? '<span class="pill" dir="ltr">' + esc(String(t.due_time).slice(0, 5)) + '</span>' : '') + pill(t.status, T('st.' + t.status)) + pill(t.priority, T('pr.' + t.priority)) + (isLate(t) ? pill('urgent', T('overdue')) : '') + '</div><p style="color:var(--ash)">' + T('from.admin') + ': ' + esc(nameOf(t.created_by)) + ' · ' + (t.team ? T('whole') : t.assigned_to ? T('to') + ': ' + esc(nameOf(t.assigned_to)) : '') + (t.due_date ? ' · ' + I18N.date(t.due_date) : '') + '</p><p>' + esc(t.description) + '</p>' + team + checklistBlock(t, canSt) + linksBlock(t, canSt) +
       '<div id="vlist"></div>' + voiceBox('vb2') +
       (canSt ? '<label class="fld"><span>' + T('f.status') + '</span><select id="fs">' + options(['todo', 'in_progress', 'done'], 'st.', t.status) + '</select></label>' : '') +
       (canSt ? timeBlock(t) : '') +
@@ -1530,12 +1718,13 @@ V.attend = function () {
     var c = D.clients.filter(function (x) { return x.id === id; })[0]; if (!c) return;
     var ph = (c.phone || '').replace(/[^\d+]/g, ''), wa = ph.replace(/^\+/, '');
     openSheet('<h2>' + esc(c.name) + '</h2><div style="margin-bottom:8px">' + pill(c.status, T('cs.' + c.status)) + '</div>' + (c.contact ? '<p>' + esc(c.contact) + '</p>' : '') + (c.email ? '<p dir="ltr" style="text-align:start">' + esc(c.email) + '</p>' : '') + (c.notes ? '<p style="color:var(--ash)">' + esc(c.notes) + '</p>' : '') +
-      '<div class="acts">' + (ph ? '<a class="btn" href="tel:' + esc(ph) + '">' + T('f.phone') + '</a><a class="btn" target="_blank" rel="noopener" href="https://wa.me/' + esc(wa) + '">WhatsApp</a>' : '') + (isMgr() ? '<button class="btn" id="ed">' + T('edit') + '</button>' : '') + '</div>' + platformBlock(c) +
+      '<div class="acts">' + (ph ? '<a class="btn" href="tel:' + esc(ph) + '">' + T('f.phone') + '</a><a class="btn" target="_blank" rel="noopener" href="https://wa.me/' + esc(wa) + '">WhatsApp</a>' : '') + (isMgr() ? '<button class="btn" id="ed">' + T('edit') + '</button>' : '') + '</div>' + platformBlock(c) + '<div id="kitwrap"></div>' +
       teamBlock(c) + scopeBlock(c) + contentBlock(c) + meetBlock(c) + clientTimeBlock(c) + payBlock(c) + linksBlock(c, isMgr() || c.created_by === me.id, true) + notesBlock(c) + '<button class="btn big" id="cwrep" style="margin-top:16px">' + L('Weekly report', 'تقرير الأسبوع') + '</button>' +
       '<h2>' + T('cl.members') + '</h2>' + (function () { var ms = membersOf(id); return (ms.length ? '<div class="avl">' + ms.map(function (p) { return '<button class="pk on" data-prof="' + p.id + '">' + avatar(p) + '<span>' + esc(p.name || p.email) + '<small>' + teamLabel(p.team) + '</small></span></button>'; }).join('') + '</div>' : '<div class="calnone">' + T('cl.nomem') + '</div>') + (isMgr() ? '<button class="btn" data-cmopen="' + id + '" style="margin-top:10px">' + T('cl.manage') + '</button>' : ''); })() +
       '<h2>' + T('cl.tasks') + '</h2>' + (function () { var ts = D.tasks.filter(function (t) { return t.client_id === id; }); return (ts.length ? ts.map(function (t) { return '<button class="item" data-task="' + t.id + '"><div class="t">' + esc(t.title) + '</div><div class="m">' + pill(t.status, T('st.' + t.status)) + '<span>' + esc(t.team ? T('whole') : nameOf(t.assigned_to)) + '</span>' + (t.due_date ? '<span>' + I18N.date(t.due_date) + '</span>' : '') + '</div></button>'; }).join('') : '<div class="calnone">' + T('cl.notask') + '</div>') + (isMgr() ? '<button class="btn" data-newtask="' + id + '" style="margin-top:10px">' + T('cl.addtask') + '</button>' : ''); })());
     if ($('#ed')) $('#ed').onclick = function () { clientForm(c); };
     bindPlatforms(c, id);
+    kitMount(id, { editable: true });
     bindTaskExtras(c, id, isMgr() || c.created_by === me.id, function (keep) { var y = $('#sheet').scrollTop; clientDetail(id); if (keep) $('#sheet').scrollTop = y; }, 'clients');
     if ($('#cwrep')) $('#cwrep').onclick = function () { clientWeekly(c); };
     bindMeet(c, function (keep) { var y = $('#sheet').scrollTop; clientDetail(id); if (keep) $('#sheet').scrollTop = y; });
